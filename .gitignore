@@ -4,3 +4,9 @@ dist
 .env.local
 *.local
 .DS_Store
+
+
+
+mssql-api/.env
+mssql-api/.env.*
+!mssql-api/.env.example
