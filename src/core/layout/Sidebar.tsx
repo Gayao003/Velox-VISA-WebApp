@@ -103,6 +103,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ onCloseMobile, onCollapsedChan
       path: '/dsr-fuel-sales',
       icon: <Fuel className="h-4 w-4 shrink-0" />,
     },
+    {
+      title: 'Sales Transactions',
+      path: '/sales-transactions',
+      icon: <Receipt className="h-4 w-4 shrink-0" />,
+    },
   ];
 
   const modeOptions: { key: SidebarMode; label: string; icon: React.ReactNode; desc: string }[] = [
