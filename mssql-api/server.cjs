@@ -4,9 +4,33 @@ require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
 const sql = require("mssql");
+const crypto = require("crypto");
 
 const app = express();
-const PORT = 3001;
+const PORT = 3002;
+
+const API_TOKEN = process.env.API_TOKEN;
+
+function requireApiKey(req, res, next) {
+  const token = req.headers["x-api-key"];
+
+  if (
+    !API_TOKEN ||
+    typeof token !== "string" ||
+    token.length !== API_TOKEN.length ||
+    !crypto.timingSafeEqual(
+      Buffer.from(token),
+      Buffer.from(API_TOKEN)
+    )
+  ) {
+    return res.status(401).json({
+      success: false,
+      message: "Unauthorized"
+    });
+  }
+
+  next();
+}
 
 app.use(cors({
   origin: [
@@ -88,7 +112,7 @@ app.get("/api/health", (req, res) => {
 });
 
 // VeloxHQ database connection test
-app.get("/api/velox-health", async (req, res) => {
+app.get("/api/velox-health", requireApiKey, async (req, res) => {
   try {
     const pool = await getVeloxPool();
 
@@ -117,7 +141,7 @@ app.get("/api/velox-health", async (req, res) => {
 });
 
 // Stations API
-app.get("/api/stations", async (req, res) => {
+app.get("/api/stations", requireApiKey, async (req, res) => {
   try {
     const pool = await getVeloxPool();
 
@@ -148,7 +172,7 @@ app.get("/api/stations", async (req, res) => {
 });
 
 // Cash Transactions API - Date Range, Shift and Station Filters
-app.post("/api/cash-transactions", async (req, res) => {
+app.post("/api/cash-transactions", requireApiKey, async (req, res) => {
   try {
     const { startDate, endDate, shiftNo, storeId } = req.body;
 

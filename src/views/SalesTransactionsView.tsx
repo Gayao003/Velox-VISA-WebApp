@@ -81,7 +81,7 @@ export function SalesTransactionsView() {
         setStationsLoading(true);
         setStationsError('');
 
-        const response = await fetch('http://localhost:3001/api/stations');
+        const response = await fetch('/api/stations');
 
         if (!response.ok) {
           throw new Error(`Station API returned HTTP ${response.status}`);
@@ -161,7 +161,7 @@ export function SalesTransactionsView() {
       setMessage('');
       setTransactions([]);
 
-      const response = await fetch('http://localhost:3001/api/cash-transactions', {
+      const response = await fetch('/api/cash-transactions', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

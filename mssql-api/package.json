@@ -1,10 +1,12 @@
+
 {
   "name": "mssql-api",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Trace Centro MSSQL API",
+  "main": "server.cjs",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node server.cjs",
+    "dev": "node --watch server.cjs"
   },
   "keywords": [],
   "author": "",
