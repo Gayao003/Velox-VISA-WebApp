@@ -1,8 +1,28 @@
+import { getFirebaseAuth } from '../core/auth/firebase';
+
 const MSSQL_API_URL = (
   import.meta.env.VITE_MSSQL_API_URL || 'http://localhost:3001'
 ).replace(/\/+$/, '');
 
 const MSSQL_API_TOKEN = (import.meta.env.VITE_MSSQL_API_TOKEN || '').trim();
+
+async function getAuthHeaders(): Promise<Record<string, string>> {
+  const auth = getFirebaseAuth();
+  if (auth) {
+    await auth.authStateReady();
+    if (auth.currentUser) {
+      const idToken = await auth.currentUser.getIdToken();
+      return { Authorization: `Bearer ${idToken}` };
+    }
+  }
+  if (MSSQL_API_TOKEN) {
+    return {
+      Authorization: `Bearer ${MSSQL_API_TOKEN}`,
+      'x-api-key': MSSQL_API_TOKEN,
+    };
+  }
+  return {};
+}
 
 export interface MssqlStation {
   StoreID: number;
@@ -18,17 +38,13 @@ interface ApiResponse<T> {
 }
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const authHeaders = await getAuthHeaders();
   let response: Response;
   try {
     response = await fetch(`${MSSQL_API_URL}${path}`, {
       headers: {
         'Content-Type': 'application/json',
-        ...(MSSQL_API_TOKEN
-          ? {
-              Authorization: `Bearer ${MSSQL_API_TOKEN}`,
-              'x-api-key': MSSQL_API_TOKEN,
-            }
-          : {}),
+        ...authHeaders,
         ...(init?.headers || {}),
       },
       ...init,

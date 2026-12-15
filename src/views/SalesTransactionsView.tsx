@@ -14,6 +14,7 @@ import {
   RotateCcw,
   ChevronDown,
 } from 'lucide-react';
+import { getFirebaseAuth } from '../core/auth/firebase';
 
 type PaymentType = 'cash' | 'cashless' | 'credit';
 
@@ -23,11 +24,23 @@ const MSSQL_API_URL = (
 
 const MSSQL_API_TOKEN = (import.meta.env.VITE_MSSQL_API_TOKEN || '').trim();
 
-const buildApiHeaders = (withJson = false): Record<string, string> => {
+const buildApiHeaders = async (withJson = false): Promise<Record<string, string>> => {
   const headers: Record<string, string> = {};
   if (withJson) {
     headers['Content-Type'] = 'application/json';
   }
+
+  const auth = getFirebaseAuth();
+  if (auth) {
+    await auth.authStateReady();
+    const currentUser = auth.currentUser;
+    if (currentUser) {
+      const idToken = await currentUser.getIdToken();
+      headers['Authorization'] = `Bearer ${idToken}`;
+      return headers;
+    }
+  }
+
   if (MSSQL_API_TOKEN) {
     headers['Authorization'] = `Bearer ${MSSQL_API_TOKEN}`;
     headers['x-api-key'] = MSSQL_API_TOKEN;
@@ -100,7 +113,7 @@ export function SalesTransactionsView() {
         setStationsError('');
 
         const response = await fetch(`${MSSQL_API_URL}/api/stations`, {
-          headers: buildApiHeaders(),
+          headers: await buildApiHeaders(),
         });
 
         if (!response.ok) {
@@ -183,7 +196,7 @@ export function SalesTransactionsView() {
 
       const response = await fetch(`${MSSQL_API_URL}/api/cash-transactions`, {
         method: 'POST',
-        headers: buildApiHeaders(true),
+        headers: await buildApiHeaders(true),
         body: JSON.stringify({
           startDate,
           endDate,
