@@ -23,7 +23,8 @@ type Station = {
   StoreCode: string;
 };
 
-type CashTransaction = {
+type SalesTransaction = {
+  [key: string]: string | number | boolean | null | undefined;
   'Batch #': number | string;
   'Business Date': string;
   StationID: number | string;
@@ -49,7 +50,7 @@ export function SalesTransactionsView() {
   const [stations, setStations] = useState<Station[]>([]);
   const [stationsLoading, setStationsLoading] = useState(true);
   const [stationsError, setStationsError] = useState('');
-  const [transactions, setTransactions] = useState<CashTransaction[]>([]);
+  const [transactions, setTransactions] = useState<SalesTransaction[]>([]);
   const [reportLoading, setReportLoading] = useState(false);
 
   const totalQuantity = useMemo(
@@ -151,17 +152,18 @@ export function SalesTransactionsView() {
       return;
     }
 
-    if (paymentType !== 'cash') {
-      setMessage('Only Cash transactions are connected at this stage.');
-      return;
-    }
-
     try {
       setReportLoading(true);
       setMessage('');
       setTransactions([]);
 
-      const response = await fetch('/api/cash-transactions', {
+        const endpoint = {
+            cash: '/api/cash-transactions',
+            cashless: '/api/cashless-transactions',
+            credit: '/api/credit-transactions',
+          }[paymentType];
+
+        const response = await fetch(endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -183,7 +185,7 @@ export function SalesTransactionsView() {
       setTransactions(Array.isArray(result.data) ? result.data : []);
       setMessage(
         result.count > 0
-          ? `Successfully retrieved ${result.count} cash transaction records.`
+          ? `Successfully retrieved ${result.count} ${paymentType} transaction records.`
           : 'No cash transactions found for the selected filters.'
       );
     } catch (error) {
@@ -198,45 +200,51 @@ export function SalesTransactionsView() {
     }
   };
 
+
   const handleExportExcel = () => {
     if (transactions.length === 0) {
       setMessage('There are no transaction records to export.');
       return;
     }
 
-    const rows = transactions.map((row) => ({
-      'Batch #': row['Batch #'],
-      'Business Date': formatBusinessDate(row['Business Date']),
-      Station: row.StationName || row.StationID,
-      Shift: row.Shift,
-      Item: row.Item,
-      Quantity: Number(row.Quantity),
-      Unit: row.Unit,
-      Rate: Number(row.Rate),
-      'Gross Amount': Number(row['Gross Amount']),
-    }));
+    const rows = transactions.map((row) => {
+      const exportRow: Record<string, string | number | boolean> = {};
+
+      currentColumns.forEach((column) => {
+        const value = getCellValue(row, column);
+
+        if (column === 'Business Date') {
+          exportRow[column] = formatBusinessDate(String(value));
+        } else if (numericColumns.includes(column) && value !== '') {
+          exportRow[column] = Number(value);
+        } else {
+          exportRow[column] = value as string | number | boolean;
+        }
+      });
+
+      return exportRow;
+    });
 
     const worksheet = XLSX.utils.json_to_sheet(rows);
-    worksheet['!cols'] = [
-      { wch: 12 },
-      { wch: 16 },
-      { wch: 24 },
-      { wch: 16 },
-      { wch: 18 },
-      { wch: 14 },
-      { wch: 12 },
-      { wch: 12 },
-      { wch: 18 },
-    ];
+
 
     const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Cash Transactions');
+
+    const sheetName =
+      paymentType.charAt(0).toUpperCase() + paymentType.slice(1);
+
+    XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
 
     const stationLabel = station === 'all'
       ? 'All-Stations'
-      : (stations.find((item) => String(item.StoreID) === station)?.StoreName || 'Station');
+      : (stations.find((item) =>
+          String(item.StoreID) === station
+        )?.StoreName || 'Station');
+
     const safeStationLabel = stationLabel.replace(/[^a-z0-9-_]/gi, '-');
-    const fileName = `Cash-Transactions_${startDate}_to_${endDate}_${safeStationLabel}.xlsx`;
+
+    const fileName =
+      `${sheetName}-Transactions_${startDate}_to_${endDate}_${safeStationLabel}.xlsx`;
 
     XLSX.writeFile(workbook, fileName);
   };
@@ -252,7 +260,83 @@ export function SalesTransactionsView() {
     setStationDropdownOpen(false);
   };
 
-  return (
+
+  const transactionColumns: Record<PaymentType, string[]> = {
+    cash: [
+      'Batch #',
+      'Business Date',
+      'Station',
+      'Shift',
+      'Item',
+      'Quantity',
+      'Unit',
+      'Rate',
+      'Gross Amount',
+    ],
+    cashless: [
+      'Batch #',
+      'Business Date',
+      'Transaction ID',
+      'Transaction Datetime',
+      'Station',
+      'Shift',
+      'Item',
+      'Quantity',
+      'Unit',
+      'Rate',
+      'Gross Amount',
+      'Payment Method',
+      'Payment Reference',
+      'Plate Number',
+      'Void Flag',
+    ],
+    credit: [
+      'Batch #',
+      'Business Date',
+      'Transaction ID',
+      'Transaction Datetime',
+      'Station',
+      'Shift',
+      'Item',
+      'Quantity',
+      'Unit',
+      'Rate',
+      'Base Price',
+      'Price Variance',
+      'Commission',
+      'Gross Amount',
+      'Payment Method',
+      'Payment Reference',
+      'Customer Name',
+      'Plate Number',
+      'CI No.',
+      'Manual OR',
+      'PO No.',
+      'Void Flag',
+    ],
+  };
+
+  const currentColumns = transactionColumns[paymentType];
+
+  const getCellValue = (row: SalesTransaction, column: string) => {
+    if (column === 'Station') {
+      return row.StationName || row.StationID || '';
+    }
+
+    return row[column] ?? '';
+  };
+
+  const numericColumns = [
+    'Quantity',
+    'Rate',
+    'Base Price',
+    'Price Variance',
+    'Commission',
+    'Gross Amount',
+  ];
+
+
+  return (    
     <div className="min-h-screen space-y-6 bg-slate-50 p-5 md:p-7">
 
       {/* Page Header */}
@@ -355,7 +439,7 @@ export function SalesTransactionsView() {
             />
           </div>
 
-{/* Station Name */}
+          {/* Station Name */}
           <div className="relative">
             <label className="mb-2 block text-sm font-medium text-slate-700">
               Station Name
@@ -440,7 +524,6 @@ export function SalesTransactionsView() {
                   >
                     {item.StoreName}
                     <span className="ml-2 text-xs text-slate-400">
-                      ({item.StoreCode})
                     </span>
                   </button>
                 ))}
@@ -561,45 +644,50 @@ export function SalesTransactionsView() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1050px] text-left text-sm">
+          <table className="w-full min-w-max text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase text-slate-500">
               <tr>
-                {[
-                  'Batch #',
-                  'Business Date',
-                  'Station',
-                  'Shift',
-                  'Item',
-                  'Quantity',
-                  'Unit',
-                  'Rate',
-                  'Gross Amount',
-                ].map((heading) => (
-                  <th key={heading} className="px-4 py-4 font-semibold">
-                    {heading}
-                  </th>
-                ))}
+              {currentColumns.map((heading) => (
+                <th key={heading} className="px-4 py-4 font-semibold">
+                  {heading}
+                </th>
+              ))}
               </tr>
             </thead>
 
             <tbody className="divide-y divide-slate-100">
               {transactions.length > 0 ? (
                 transactions.map((row, index) => (
-                  <tr key={`${row['Batch #']}-${row.StationID}-${row.Item}-${index}`} className="hover:bg-slate-50">
-                    <td className="whitespace-nowrap px-4 py-3">{row['Batch #']}</td>
-                    <td className="whitespace-nowrap px-4 py-3">{formatBusinessDate(row['Business Date'])}</td>
-                    <td className="whitespace-nowrap px-4 py-3">{row.StationName || row.StationID}</td>
-                    <td className="whitespace-nowrap px-4 py-3">{row.Shift}</td>
-                    <td className="whitespace-nowrap px-4 py-3 font-medium">{row.Item}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right">{formatNumber(Number(row.Quantity), 3)}</td>
-                    <td className="whitespace-nowrap px-4 py-3">{row.Unit}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right">{formatNumber(Number(row.Rate))}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right">{formatNumber(Number(row['Gross Amount']))}</td>
+                  <tr
+                    key={`${row['Transaction ID'] || row['Batch #']}-${row.StationID}-${row.Item}-${index}`}
+                    className="hover:bg-slate-50"
+                  >
+                    {currentColumns.map((column) => {
+                      const value = getCellValue(row, column);
+
+                      const isNumeric = numericColumns.includes(column);
+
+                      return (
+                        <td
+                          key={column}
+                          className={`whitespace-nowrap px-4 py-3 ${
+                            isNumeric ? 'text-right tabular-nums' : ''
+                          }`}
+                        >
+                          {column === 'Business Date'
+                            ? formatBusinessDate(String(value))
+                            : isNumeric && value !== ''
+                              ? formatNumber(Number(value), column === 'Quantity' ? 3 : 2)
+                              : String(value)}
+                        </td>
+                      );
+                    })}
                   </tr>
+
                 ))
               ) : (
                 <tr>
-                  <td colSpan={9} className="px-4 py-16 text-center text-slate-400">
+                  <td colSpan={currentColumns.length} className="px-4 py-16 text-center text-slate-400">
                     {reportLoading ? (
                       <>
                         <p className="font-medium text-slate-600">Generating report...</p>

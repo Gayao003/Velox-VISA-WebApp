@@ -334,6 +334,452 @@ app.post("/api/cash-transactions", requireApiKey, async (req, res) => {
   }
 });
 
+
+
+// Cashless Transactions API - Date Range, Shift and Station Filters
+app.post("/api/cashless-transactions", requireApiKey, async (req, res) => {
+  try {
+    const { startDate, endDate, shiftNo, storeId } = req.body;
+
+    const isValidDate = (value) => {
+      if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        return false;
+      }
+
+      const date = new Date(`${value}T00:00:00.000Z`);
+      return !Number.isNaN(date.getTime()) &&
+        date.toISOString().slice(0, 10) === value;
+    };
+
+    if (!isValidDate(startDate) || !isValidDate(endDate)) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid Start Date and End Date are required."
+      });
+    }
+
+    if (startDate > endDate) {
+      return res.status(400).json({
+        success: false,
+        message: "Start Date cannot be later than End Date."
+      });
+    }
+
+    let selectedShift = null;
+
+    if (shiftNo !== null && shiftNo !== undefined &&
+        shiftNo !== "" && shiftNo !== "all") {
+      selectedShift = Number(shiftNo);
+
+      if (![1, 2, 3].includes(selectedShift)) {
+        return res.status(400).json({
+          success: false,
+          message: "Shift must be 1, 2, 3, or all."
+        });
+      }
+    }
+
+    const pool = await getVeloxPool();
+
+    const stationResult = await pool.request().query(`
+      SELECT ID AS StoreID, Name AS StoreName, StoreCode
+      FROM dbo.Store
+      ORDER BY Name;
+    `);
+
+    const allStations = stationResult.recordset;
+
+    let selectedStations;
+
+    if (storeId === "all" || storeId === null ||
+        storeId === undefined || storeId === "") {
+      selectedStations = allStations;
+    } else {
+      const selectedStoreId = Number(storeId);
+
+      if (!Number.isInteger(selectedStoreId)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid station ID."
+        });
+      }
+
+      selectedStations = allStations.filter(
+        station => station.StoreID === selectedStoreId
+      );
+
+      if (selectedStations.length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: "Selected station was not found."
+        });
+      }
+    }
+
+    const dates = getDateRange(startDate, endDate);
+
+    const jobs = [];
+
+    for (const date of dates) {
+      for (const station of selectedStations) {
+        jobs.push({ date, station });
+      }
+    }
+
+    const results = [];
+    let nextJobIndex = 0;
+
+    const worker = async () => {
+      while (nextJobIndex < jobs.length) {
+        const job = jobs[nextJobIndex++];
+
+        const result = await pool.request()
+          .input("TxnDate", sql.Date, job.date)
+          .input("ShiftNo", sql.Int, selectedShift)
+          .input("StoreID", sql.Int, job.station.StoreID)
+          .execute("dbo.sp_GenerateRadarHQCashlessTransactions");
+
+        for (const record of (result.recordset || [])) {
+          results.push({
+            ...record,
+            StationName: job.station.StoreName,
+            StoreCode: job.station.StoreCode
+          });
+        }
+      }
+    };
+
+    const workerCount = Math.min(5, jobs.length);
+
+    await Promise.all(
+      Array.from({ length: workerCount }, () => worker())
+    );
+
+    res.json({
+      success: true,
+      count: results.length,
+      filters: {
+        startDate,
+        endDate,
+        shiftNo: selectedShift,
+        storeId: storeId || "all"
+      },
+      data: results
+    });
+
+  } catch (error) {
+    console.error("Cashless Transactions API error:", error.message);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to generate cashless transactions.",
+      error: error.message
+    });
+  }
+});
+
+
+
+// Credit Transactions API - Date Range, Shift and Station Filters
+app.post("/api/credit-transactions", requireApiKey, async (req, res) => {
+  try {
+    const { startDate, endDate, shiftNo, storeId } = req.body;
+
+    const isValidDate = (value) => {
+      if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        return false;
+      }
+
+      const date = new Date(`${value}T00:00:00.000Z`);
+      return !Number.isNaN(date.getTime()) &&
+        date.toISOString().slice(0, 10) === value;
+    };
+
+    if (!isValidDate(startDate) || !isValidDate(endDate)) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid Start Date and End Date are required."
+      });
+    }
+
+    if (startDate > endDate) {
+      return res.status(400).json({
+        success: false,
+        message: "Start Date cannot be later than End Date."
+      });
+    }
+
+    let selectedShift = null;
+
+    if (shiftNo !== null && shiftNo !== undefined &&
+        shiftNo !== "" && shiftNo !== "all") {
+      selectedShift = Number(shiftNo);
+
+      if (![1, 2, 3].includes(selectedShift)) {
+        return res.status(400).json({
+          success: false,
+          message: "Shift must be 1, 2, 3, or all."
+        });
+      }
+    }
+
+    const pool = await getVeloxPool();
+
+    const stationResult = await pool.request().query(`
+      SELECT ID AS StoreID, Name AS StoreName, StoreCode
+      FROM dbo.Store
+      ORDER BY Name;
+    `);
+
+    const allStations = stationResult.recordset;
+
+    let selectedStations;
+
+    if (storeId === "all" || storeId === null ||
+        storeId === undefined || storeId === "") {
+      selectedStations = allStations;
+    } else {
+      const selectedStoreId = Number(storeId);
+
+      if (!Number.isInteger(selectedStoreId)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid station ID."
+        });
+      }
+
+      selectedStations = allStations.filter(
+        station => station.StoreID === selectedStoreId
+      );
+
+      if (selectedStations.length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: "Selected station was not found."
+        });
+      }
+    }
+
+    const dates = getDateRange(startDate, endDate);
+
+    // Credit SP requires a specific shift number.
+    const shifts = selectedShift === null
+      ? [1, 2, 3]
+      : [selectedShift];
+
+    const jobs = [];
+
+    for (const date of dates) {
+      for (const station of selectedStations) {
+        for (const currentShift of shifts) {
+          jobs.push({
+            date,
+            station,
+            shift: currentShift
+          });
+        }
+      }
+    }
+
+    const results = [];
+    let nextJobIndex = 0;
+
+    const worker = async () => {
+      while (nextJobIndex < jobs.length) {
+        const job = jobs[nextJobIndex++];
+
+        const result = await pool.request()
+          .input("TxnDate", sql.Date, job.date)
+          .input("ShiftNo", sql.Int, job.shift)
+          .input("StoreID", sql.Int, job.station.StoreID)
+          .execute("dbo.sp_GenerateRadarHQCreditSalesTransactions");
+
+        for (const record of (result.recordset || [])) {
+          results.push({
+            ...record,
+            StationName: job.station.StoreName,
+            StoreCode: job.station.StoreCode
+          });
+        }
+      }
+    };
+
+    const workerCount = Math.min(5, jobs.length);
+
+    await Promise.all(
+      Array.from({ length: workerCount }, () => worker())
+    );
+
+    res.json({
+      success: true,
+      count: results.length,
+      filters: {
+        startDate,
+        endDate,
+        shiftNo: selectedShift,
+        storeId: storeId || "all"
+      },
+      data: results
+    });
+
+  } catch (error) {
+    console.error("Credit Transactions API error:", error.message);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to generate credit transactions.",
+      error: error.message
+    });
+  }
+});
+
+// Meter Reading API - Date Range, Shift and Station Filters
+app.post("/api/meter-reading", requireApiKey, async (req, res) => {
+  try {
+    const { startDate, endDate, shiftNo, storeId } = req.body;
+
+    const isValidDate = (value) => {
+      if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        return false;
+      }
+
+      const date = new Date(`${value}T00:00:00.000Z`);
+      return !Number.isNaN(date.getTime()) &&
+        date.toISOString().slice(0, 10) === value;
+    };
+
+    if (!isValidDate(startDate) || !isValidDate(endDate)) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid Start Date and End Date are required in YYYY-MM-DD format."
+      });
+    }
+
+    if (startDate > endDate) {
+      return res.status(400).json({
+        success: false,
+        message: "Start Date cannot be later than End Date."
+      });
+    }
+
+    let selectedShift = null;
+
+    if (shiftNo !== null && shiftNo !== undefined &&
+        shiftNo !== "" && shiftNo !== "all") {
+      selectedShift = Number(shiftNo);
+
+      if (![1, 2, 3].includes(selectedShift)) {
+        return res.status(400).json({
+          success: false,
+          message: "Shift must be 1, 2, 3, or all."
+        });
+      }
+    }
+
+    const pool = await getVeloxPool();
+
+    const stationResult = await pool.request().query(`
+      SELECT
+        ID AS StoreID,
+        Name AS StoreName,
+        StoreCode
+      FROM dbo.Store
+      ORDER BY Name;
+    `);
+
+    const allStations = stationResult.recordset;
+    let selectedStations;
+
+    if (storeId === "all" || storeId === null ||
+        storeId === undefined || storeId === "") {
+      selectedStations = allStations;
+    } else {
+      const selectedStoreId = Number(storeId);
+
+      if (!Number.isInteger(selectedStoreId)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid station ID."
+        });
+      }
+
+      selectedStations = allStations.filter(
+        (station) => station.StoreID === selectedStoreId
+      );
+
+      if (selectedStations.length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: "Selected station was not found."
+        });
+      }
+    }
+
+    const dates = getDateRange(startDate, endDate);
+    const shifts = selectedShift === null ? [1, 2, 3] : [selectedShift];
+    const jobs = [];
+
+    for (const date of dates) {
+      for (const station of selectedStations) {
+        for (const currentShift of shifts) {
+          jobs.push({ date, station, shift: currentShift });
+        }
+      }
+    }
+
+    const results = [];
+    let nextJobIndex = 0;
+
+    const worker = async () => {
+      while (nextJobIndex < jobs.length) {
+        const job = jobs[nextJobIndex++];
+
+        const result = await pool.request()
+          .input("TxnDate", sql.Date, job.date)
+          .input("ShiftNo", sql.Int, job.shift)
+          .input("StoreID", sql.Int, job.station.StoreID)
+          .execute("dbo.sp_RadarHQMeterReading");
+
+        for (const record of (result.recordset || [])) {
+          results.push({
+            ...record,
+            TxnDate: job.date,
+            StationName: job.station.StoreName,
+            StoreCode: job.station.StoreCode
+          });
+        }
+      }
+    };
+
+    const workerCount = Math.min(5, jobs.length);
+
+    await Promise.all(
+      Array.from({ length: workerCount }, () => worker())
+    );
+
+    res.json({
+      success: true,
+      count: results.length,
+      filters: {
+        startDate,
+        endDate,
+        shiftNo: selectedShift,
+        storeId: storeId || "all"
+      },
+      data: results
+    });
+
+  } catch (error) {
+    console.error("Meter Reading API error:", error.message);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to generate meter reading report.",
+      error: error.message
+    });
+  }
+});
+
 // Start API server
 app.listen(PORT, () => {
   console.log(`MSSQL API running at http://localhost:${PORT}`);

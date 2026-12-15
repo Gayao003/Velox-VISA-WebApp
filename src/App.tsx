@@ -11,6 +11,7 @@ import { BankPickupsView } from './views/BankPickupsView';
 import { VdsRegistryView } from './views/VdsRegistryView';
 import { DsrFuelSalesView } from './views/DsrFuelSalesView';
 import { SalesTransactionsView } from './views/SalesTransactionsView';
+import { MeterReadingView } from './views/MeterReadingView';
 
 export function App() {
   return (
@@ -29,6 +30,7 @@ export function App() {
               <Route path="/vds-registry" element={<VdsRegistryView />} />
               <Route path="/dsr-fuel-sales" element={<DsrFuelSalesView />} />
               <Route path="/sales-transactions" element={<SalesTransactionsView />}/>
+              <Route path="/meter-reading" element={<MeterReadingView />} />
             </Route>
           </Route>
 
