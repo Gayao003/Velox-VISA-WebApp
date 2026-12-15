@@ -1,4 +1,6 @@
+
 import { useEffect, useMemo, useState } from 'react';
+import * as XLSX from 'xlsx';
 import {
   Banknote,
   CreditCard,
@@ -10,151 +12,132 @@ import {
   Receipt,
   Fuel,
   RotateCcw,
-  Loader2,
+  ChevronDown,
 } from 'lucide-react';
-import {
-  mssqlService,
-  MssqlStation,
-  MssqlCashTransactionRow,
-} from '../services/mssqlService';
 
 type PaymentType = 'cash' | 'cashless' | 'credit';
 
-interface NormalizedTransaction {
-  batch: string;
-  businessDate: string;
-  station: string;
-  shift: string;
-  item: string;
-  quantity: number;
-  unit: string;
-  rate: number;
-  grossAmount: number;
-}
+const MSSQL_API_URL = (
+  import.meta.env.VITE_MSSQL_API_URL || 'http://localhost:3001'
+).replace(/\/+$/, '');
 
-function pickField(
-  row: MssqlCashTransactionRow,
-  candidates: string[]
-): unknown {
-  const entries = Object.entries(row);
-  for (const key of candidates) {
-    if (key in row && row[key] !== null && row[key] !== undefined) {
-      return row[key];
-    }
-    const lower = key.toLowerCase();
-    const match = entries.find(([k]) => k.toLowerCase() === lower);
-    if (match && match[1] !== null && match[1] !== undefined) {
-      return match[1];
-    }
+const MSSQL_API_TOKEN = (import.meta.env.VITE_MSSQL_API_TOKEN || '').trim();
+
+const buildApiHeaders = (withJson = false): Record<string, string> => {
+  const headers: Record<string, string> = {};
+  if (withJson) {
+    headers['Content-Type'] = 'application/json';
   }
-  return undefined;
-}
-
-function toNumber(val: unknown): number {
-  if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
-  if (typeof val === 'string') {
-    const parsed = Number(val.replace(/,/g, '').trim());
-    return Number.isFinite(parsed) ? parsed : 0;
+  if (MSSQL_API_TOKEN) {
+    headers['Authorization'] = `Bearer ${MSSQL_API_TOKEN}`;
+    headers['x-api-key'] = MSSQL_API_TOKEN;
   }
-  return 0;
-}
+  return headers;
+};
 
-function formatBusinessDate(val: unknown): string {
-  if (!val) return '-';
-  const str = String(val);
-  // Trim ISO timestamps like 2026-11-01T00:00:00.000Z down to YYYY-MM-DD
-  if (/^\d{4}-\d{2}-\d{2}T/.test(str)) {
-    return str.slice(0, 10);
-  }
-  return str;
-}
+type Station = {
+  StoreID: number;
+  StoreName: string;
+  StoreCode: string;
+};
 
-function formatPeso(amount: number): string {
-  return `₱${amount.toLocaleString('en-PH', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
-
-function normalizeRow(row: MssqlCashTransactionRow): NormalizedTransaction {
-  const batch = String(
-    pickField(row, ['BatchNo', 'BatchNumber', 'Batch', 'BatchID', 'batch']) ?? '-'
-  );
-  const businessDate = formatBusinessDate(
-    pickField(row, ['BusinessDate', 'Date', 'TranDate', 'TransactionDate', 'business_date'])
-  );
-  const station = String(
-    pickField(row, ['StationName', 'StoreName', 'Station', 'Store', 'station']) ?? '-'
-  );
-  const shift = String(
-    pickField(row, ['Shift', 'ShiftName', 'ShiftNo', 'ShiftID', 'shift']) ?? '-'
-  );
-  const item = String(
-    pickField(row, ['ItemName', 'Item', 'Product', 'ProductName', 'FuelGrade', 'Grade', 'item']) ?? '-'
-  );
-  const quantity = toNumber(
-    pickField(row, ['Quantity', 'Qty', 'Volume', 'Liters', 'Litres', 'quantity'])
-  );
-  const unit = String(
-    pickField(row, ['Unit', 'UOM', 'UnitOfMeasure', 'unit']) ?? 'L'
-  );
-  const rate = toNumber(
-    pickField(row, ['Rate', 'UnitPrice', 'Price', 'SellingPrice', 'rate'])
-  );
-  const grossAmount = toNumber(
-    pickField(row, ['GrossAmount', 'Amount', 'TotalAmount', 'NetAmount', 'SalesAmount', 'gross_amount'])
-  );
-
-  return {
-    batch,
-    businessDate,
-    station,
-    shift,
-    item,
-    quantity,
-    unit,
-    rate,
-    grossAmount,
-  };
-}
+type CashTransaction = {
+  'Batch #': number | string;
+  'Business Date': string;
+  StationID: number | string;
+  Shift: string;
+  Item: string;
+  Quantity: number | string;
+  Unit: string;
+  Rate: number | string;
+  'Gross Amount': number | string;
+  StationName?: string;
+  StoreCode?: string;
+};
 
 export function SalesTransactionsView() {
   const [paymentType, setPaymentType] = useState<PaymentType>('cash');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [station, setStation] = useState('all');
-  const [stations, setStations] = useState<MssqlStation[]>([]);
-  const [stationsLoading, setStationsLoading] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [message, setMessage] = useState<{ type: 'info' | 'error'; text: string } | null>(null);
-  const [rows, setRows] = useState<NormalizedTransaction[]>([]);
+  const [stationSearch, setStationSearch] = useState('');
+  const [shift, setShift] = useState('all');
+  const [message, setMessage] = useState('');
+  const [stationDropdownOpen, setStationDropdownOpen] = useState(false);
+  const [stations, setStations] = useState<Station[]>([]);
+  const [stationsLoading, setStationsLoading] = useState(true);
+  const [stationsError, setStationsError] = useState('');
+  const [transactions, setTransactions] = useState<CashTransaction[]>([]);
+  const [reportLoading, setReportLoading] = useState(false);
+
+  const totalQuantity = useMemo(
+    () => transactions.reduce((sum, row) => sum + Number(row.Quantity || 0), 0),
+    [transactions]
+  );
+
+  const totalGrossAmount = useMemo(
+    () => transactions.reduce((sum, row) => sum + Number(row['Gross Amount'] || 0), 0),
+    [transactions]
+  );
+
+  const formatNumber = (value: number, decimals = 2) =>
+    value.toLocaleString('en-PH', {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    });
+
+  const formatBusinessDate = (value: string) => {
+    if (!value) return '';
+    const datePart = value.slice(0, 10);
+    const [year, month, day] = datePart.split('-');
+    return year && month && day ? `${month}/${day}/${year}` : datePart;
+  };
 
   useEffect(() => {
-    let cancelled = false;
-    setStationsLoading(true);
+    const loadStations = async () => {
+      try {
+        setStationsLoading(true);
+        setStationsError('');
 
-    mssqlService
-      .getStations()
-      .then((list) => {
-        if (!cancelled) {
-          setStations(list);
-        }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          const text =
-            err instanceof Error ? err.message : 'Unable to load stations from MSSQL API.';
-          setMessage({ type: 'error', text });
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setStationsLoading(false);
-      });
+        const response = await fetch(`${MSSQL_API_URL}/api/stations`, {
+          headers: buildApiHeaders(),
+        });
 
-    return () => {
-      cancelled = true;
+        if (!response.ok) {
+          throw new Error(`Station API returned HTTP ${response.status}`);
+        }
+
+        const result = await response.json();
+
+        if (!result.success || !Array.isArray(result.data)) {
+          throw new Error('The station API returned an invalid response.');
+        }
+
+        setStations(result.data);
+      } catch (error) {
+        console.error('Failed to load stations:', error);
+        setStationsError(
+          error instanceof Error ? error.message : 'Unable to load stations.'
+        );
+      } finally {
+        setStationsLoading(false);
+      }
     };
+
+    loadStations();
   }, []);
+
+  const filteredStations = useMemo(() => {
+    const search = stationSearch.trim().toLowerCase();
+
+    if (!search) return stations;
+
+    return stations.filter((item) =>
+      item.StoreName.toLowerCase().includes(search) ||
+      String(item.StoreCode).toLowerCase().includes(search) ||
+      String(item.StoreID).includes(search)
+    );
+  }, [stations, stationSearch]);
 
   const paymentOptions = [
     {
@@ -177,124 +160,119 @@ export function SalesTransactionsView() {
     },
   ];
 
-  const summary = useMemo(() => {
-    return rows.reduce(
-      (acc, r) => {
-        acc.totalQuantity += r.quantity;
-        acc.grossAmount += r.grossAmount;
-        return acc;
-      },
-      { totalQuantity: 0, grossAmount: 0 }
-    );
-  }, [rows]);
-
   const handleGenerate = async () => {
     if (!startDate || !endDate) {
-      setMessage({ type: 'error', text: 'Please select both Start Date and End Date.' });
+      setMessage('Please select both Start Date and End Date.');
       return;
     }
 
     if (startDate > endDate) {
-      setMessage({ type: 'error', text: 'Start Date cannot be later than End Date.' });
+      setMessage('Start Date cannot be later than End Date.');
       return;
     }
 
     if (paymentType !== 'cash') {
-      setRows([]);
-      setMessage({
-        type: 'info',
-        text: `The ${paymentType} endpoint is not yet configured in mssql-api/server.cjs. Only Cash transactions are currently wired.`,
-      });
+      setMessage('Only Cash transactions are connected at this stage.');
       return;
     }
 
-    setIsLoading(true);
-    setMessage(null);
-
     try {
-      const storeID = station === 'all' ? null : Number(station);
-      const rawRows = await mssqlService.getCashTransactions({
-        startDate,
-        endDate,
-        storeID,
-      });
-      const normalized = rawRows.map(normalizeRow);
-      setRows(normalized);
+      setReportLoading(true);
+      setMessage('');
+      setTransactions([]);
 
-      if (normalized.length === 0) {
-        setMessage({
-          type: 'info',
-          text: 'No cash transactions found for the selected filters.',
-        });
+      const response = await fetch(`${MSSQL_API_URL}/api/cash-transactions`, {
+        method: 'POST',
+        headers: buildApiHeaders(true),
+        body: JSON.stringify({
+          startDate,
+          endDate,
+          shiftNo: shift === 'all' ? null : Number(shift),
+          storeId: station === 'all' ? 'all' : Number(station),
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Failed to generate cash transactions.');
       }
-    } catch (err: unknown) {
-      setRows([]);
-      const text =
-        err instanceof Error ? err.message : 'Unable to generate cash transactions report.';
-      setMessage({ type: 'error', text });
+
+      setTransactions(Array.isArray(result.data) ? result.data : []);
+      setMessage(
+        result.count > 0
+          ? `Successfully retrieved ${result.count} cash transaction records.`
+          : 'No cash transactions found for the selected filters.'
+      );
+    } catch (error) {
+      console.error('Generate cash report failed:', error);
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : 'Unable to generate the cash transactions report.'
+      );
     } finally {
-      setIsLoading(false);
+      setReportLoading(false);
     }
+  };
+
+  const handleExportExcel = () => {
+    if (transactions.length === 0) {
+      setMessage('There are no transaction records to export.');
+      return;
+    }
+
+    const rows = transactions.map((row) => ({
+      'Batch #': row['Batch #'],
+      'Business Date': formatBusinessDate(row['Business Date']),
+      Station: row.StationName || row.StationID,
+      Shift: row.Shift,
+      Item: row.Item,
+      Quantity: Number(row.Quantity),
+      Unit: row.Unit,
+      Rate: Number(row.Rate),
+      'Gross Amount': Number(row['Gross Amount']),
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(rows);
+    worksheet['!cols'] = [
+      { wch: 12 },
+      { wch: 16 },
+      { wch: 24 },
+      { wch: 16 },
+      { wch: 18 },
+      { wch: 14 },
+      { wch: 12 },
+      { wch: 12 },
+      { wch: 18 },
+    ];
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Cash Transactions');
+
+    const stationLabel = station === 'all'
+      ? 'All-Stations'
+      : (stations.find((item) => String(item.StoreID) === station)?.StoreName || 'Station');
+    const safeStationLabel = stationLabel.replace(/[^a-z0-9-_]/gi, '-');
+    const fileName = `Cash-Transactions_${startDate}_to_${endDate}_${safeStationLabel}.xlsx`;
+
+    XLSX.writeFile(workbook, fileName);
   };
 
   const handleReset = () => {
     setStartDate('');
     setEndDate('');
     setStation('all');
-    setRows([]);
-    setMessage(null);
-  };
-
-  const handleExportCsv = () => {
-    if (rows.length === 0) return;
-
-    const headers = [
-      'Batch #',
-      'Business Date',
-      'Station',
-      'Shift',
-      'Item',
-      'Quantity',
-      'Unit',
-      'Rate',
-      'Gross Amount',
-    ];
-
-    const escapeCsv = (v: string | number) => {
-      const s = String(v);
-      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-    };
-
-    const csvLines = [
-      headers.join(','),
-      ...rows.map((r) =>
-        [
-          r.batch,
-          r.businessDate,
-          r.station,
-          r.shift,
-          r.item,
-          r.quantity.toFixed(3),
-          r.unit,
-          r.rate.toFixed(2),
-          r.grossAmount.toFixed(2),
-        ]
-          .map(escapeCsv)
-          .join(',')
-      ),
-    ];
-
-    const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `sales-transactions-${paymentType}-${startDate}-to-${endDate}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    setStationSearch('');
+    setShift('all');
+    setMessage('');
+    setTransactions([]);
+    setStationDropdownOpen(false);
   };
 
   return (
     <div className="min-h-screen space-y-6 bg-slate-50 p-5 md:p-7">
+
       {/* Page Header */}
       <div>
         <div className="mb-2 text-sm text-slate-500">
@@ -306,7 +284,7 @@ export function SalesTransactionsView() {
         </h1>
 
         <p className="mt-1 text-sm text-slate-500">
-          View and monitor station sales transactions by payment type (read-only from VeloxHQ MSSQL).
+          View and monitor station sales transactions by payment type.
         </p>
       </div>
 
@@ -322,7 +300,7 @@ export function SalesTransactionsView() {
               type="button"
               onClick={() => {
                 setPaymentType(option.id);
-                setMessage(null);
+                setMessage('');
               }}
               className={`flex items-center gap-3 rounded-xl border p-4 text-left transition ${
                 active
@@ -330,22 +308,18 @@ export function SalesTransactionsView() {
                   : 'border-slate-200 bg-white hover:border-slate-300'
               }`}
             >
-              <div
-                className={`rounded-lg p-2 ${
-                  active
-                    ? 'bg-green-100 text-green-700'
-                    : 'bg-slate-100 text-slate-600'
-                }`}
-              >
+              <div className={`rounded-lg p-2 ${
+                active
+                  ? 'bg-green-100 text-green-700'
+                  : 'bg-slate-100 text-slate-600'
+              }`}>
                 <Icon size={22} />
               </div>
 
               <div>
-                <div
-                  className={`font-semibold ${
-                    active ? 'text-green-800' : 'text-slate-800'
-                  }`}
-                >
+                <div className={`font-semibold ${
+                  active ? 'text-green-800' : 'text-slate-800'
+                }`}>
                   {option.title}
                 </div>
                 <div className="text-xs text-slate-500">
@@ -361,7 +335,9 @@ export function SalesTransactionsView() {
       <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="mb-5 flex items-center justify-between">
           <div>
-            <h2 className="font-semibold text-slate-900">Report Filters</h2>
+            <h2 className="font-semibold text-slate-900">
+              Report Filters
+            </h2>
             <p className="mt-1 text-sm text-slate-500">
               Select your reporting period and station.
             </p>
@@ -369,7 +345,8 @@ export function SalesTransactionsView() {
           <CalendarDays className="text-slate-400" size={21} />
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+
           {/* Start Date */}
           <div>
             <label className="mb-2 block text-sm font-medium text-slate-700">
@@ -396,47 +373,131 @@ export function SalesTransactionsView() {
             />
           </div>
 
-          {/* Station */}
-          <div>
+{/* Station Name */}
+          <div className="relative">
             <label className="mb-2 block text-sm font-medium text-slate-700">
               Station Name
             </label>
+
             <div className="relative">
-              <MapPin
-                size={17}
-                className="absolute left-3 top-3 text-slate-400"
+              <input
+                type="text"
+                value={stationSearch}
+                onFocus={() => setStationDropdownOpen(true)}
+                onChange={(e) => {
+                  setStationSearch(e.target.value);
+                  setStationDropdownOpen(true);
+                  setStation('all');
+                }}
+                placeholder={stationsLoading ? 'Loading stations...' : 'Search or select station...'}
+                className="w-full rounded-lg border border-slate-300 bg-white px-4 py-2.5 pr-10 text-sm text-slate-700 outline-none transition focus:border-green-500 focus:ring-2 focus:ring-green-100"
               />
-              <select
-                value={station}
-                onChange={(e) => setStation(e.target.value)}
-                disabled={stationsLoading}
-                className="w-full appearance-none rounded-lg border border-slate-300 bg-white py-2.5 pl-10 pr-3 text-sm outline-none focus:border-green-500 focus:ring-2 focus:ring-green-100 disabled:bg-slate-100"
+
+              <button
+                type="button"
+                onClick={() => setStationDropdownOpen(!stationDropdownOpen)}
+                className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400"
+                aria-label="Toggle station list"
               >
-                <option value="all">
-                  {stationsLoading ? 'Loading stations...' : 'All Stations'}
-                </option>
-                {stations.map((s) => (
-                  <option key={s.StoreID} value={String(s.StoreID)}>
-                    {s.StationName}
-                  </option>
-                ))}
-              </select>
+                <ChevronDown
+                  className={`h-4 w-4 transition-transform ${
+                    stationDropdownOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
             </div>
+
+            {stationDropdownOpen && (
+              <div className="absolute z-50 mt-2 max-h-72 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStation('all');
+                    setStationSearch('');
+                    setStationDropdownOpen(false);
+                  }}
+                  className={`w-full px-4 py-3 text-left text-sm transition hover:bg-green-50 hover:text-green-700 ${
+                    station === 'all' ? 'bg-green-50 font-medium text-green-700' : 'text-slate-700'
+                  }`}
+                >
+                  All Stations
+                </button>
+
+                {stationsLoading && (
+                  <div className="px-4 py-3 text-sm text-slate-500">
+                    Loading stations...
+                  </div>
+                )}
+
+                {!stationsLoading && stationsError && (
+                  <div className="px-4 py-3 text-sm text-red-600">
+                    {stationsError}
+                  </div>
+                )}
+
+                {!stationsLoading && !stationsError && filteredStations.length === 0 && (
+                  <div className="px-4 py-3 text-sm text-slate-500">
+                    No matching stations found.
+                  </div>
+                )}
+
+                {!stationsLoading && !stationsError && filteredStations.map((item) => (
+                  <button
+                    key={item.StoreID}
+                    type="button"
+                    onClick={() => {
+                      setStation(String(item.StoreID));
+                      setStationSearch(item.StoreName);
+                      setStationDropdownOpen(false);
+                    }}
+                    className={`w-full px-4 py-3 text-left text-sm transition hover:bg-green-50 hover:text-green-700 ${
+                      station === String(item.StoreID)
+                        ? 'bg-green-50 font-medium text-green-700'
+                        : 'text-slate-700'
+                    }`}
+                  >
+                    {item.StoreName}
+                    <span className="ml-2 text-xs text-slate-400">
+                      ({item.StoreCode})
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
+
+          {/* Shift */}
+          <div>
+            <label className="mb-2 block text-sm font-medium text-slate-700">
+              Shift
+            </label>
+
+            <select
+              value={shift}
+              onChange={(e) => setShift(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-green-500 focus:ring-2 focus:ring-green-100"
+            >
+              <option value="all">All Shifts</option>
+              <option value="1">1st Shift</option>
+              <option value="2">2nd Shift</option>
+              <option value="3">3rd Shift</option>
+            </select>
+          </div>
+
         </div>
+
+        
 
         <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="text-xs text-slate-500">
-            Payment type:{' '}
-            <strong className="uppercase text-slate-700">{paymentType}</strong>
+            Payment type: <strong className="uppercase text-slate-700">{paymentType}</strong>
           </div>
 
           <div className="flex gap-2">
             <button
               type="button"
               onClick={handleReset}
-              disabled={isLoading}
-              className="flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+              className="flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50"
             >
               <RotateCcw size={16} />
               Reset
@@ -445,28 +506,18 @@ export function SalesTransactionsView() {
             <button
               type="button"
               onClick={handleGenerate}
-              disabled={isLoading}
-              className="flex items-center justify-center gap-2 rounded-lg bg-green-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-60"
+              disabled={reportLoading}
+              className="flex items-center justify-center gap-2 rounded-lg bg-green-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {isLoading ? (
-                <Loader2 size={17} className="animate-spin" />
-              ) : (
-                <Search size={17} />
-              )}
-              {isLoading ? 'Generating...' : 'Generate Report'}
+              <Search size={17} />
+              {reportLoading ? 'Generating...' : 'Generate Report'}
             </button>
           </div>
         </div>
 
         {message && (
-          <div
-            className={`mt-4 rounded-lg border p-3 text-sm ${
-              message.type === 'error'
-                ? 'border-red-200 bg-red-50 text-red-700'
-                : 'border-blue-200 bg-blue-50 text-blue-700'
-            }`}
-          >
-            {message.text}
+          <div className="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-700">
+            {message}
           </div>
         )}
       </div>
@@ -479,7 +530,7 @@ export function SalesTransactionsView() {
             Total Transactions
           </div>
           <div className="mt-3 text-2xl font-bold text-slate-900">
-            {rows.length.toLocaleString('en-PH')}
+            {transactions.length.toLocaleString('en-PH')}
           </div>
         </div>
 
@@ -489,11 +540,7 @@ export function SalesTransactionsView() {
             Total Quantity
           </div>
           <div className="mt-3 text-2xl font-bold text-slate-900">
-            {summary.totalQuantity.toLocaleString('en-PH', {
-              minimumFractionDigits: 3,
-              maximumFractionDigits: 3,
-            })}{' '}
-            L
+            {formatNumber(totalQuantity, 3)} {transactions[0]?.Unit || 'L'}
           </div>
         </div>
 
@@ -503,7 +550,7 @@ export function SalesTransactionsView() {
             Gross Amount
           </div>
           <div className="mt-3 text-2xl font-bold text-green-600">
-            {formatPeso(summary.grossAmount)}
+            ₱{formatNumber(totalGrossAmount)}
           </div>
         </div>
       </div>
@@ -513,22 +560,21 @@ export function SalesTransactionsView() {
         <div className="flex flex-col gap-3 border-b border-slate-200 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="font-semibold text-slate-900">
-              {paymentType.charAt(0).toUpperCase() + paymentType.slice(1)}{' '}
-              Transaction Results
+              {paymentType.charAt(0).toUpperCase() + paymentType.slice(1)} Transaction Results
             </h2>
             <p className="mt-1 text-xs text-slate-500">
-              {rows.length} {rows.length === 1 ? 'record' : 'records'} found
+              {transactions.length.toLocaleString('en-PH')} records found
             </p>
           </div>
 
           <button
             type="button"
-            onClick={handleExportCsv}
-            disabled={rows.length === 0}
-            className="flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-400 disabled:hover:bg-white"
+            onClick={handleExportExcel}
+            disabled={transactions.length === 0 || reportLoading}
+            className="flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Download size={16} />
-            Export CSV
+            Export Excel
           </button>
         </div>
 
@@ -555,48 +601,37 @@ export function SalesTransactionsView() {
             </thead>
 
             <tbody className="divide-y divide-slate-100">
-              {rows.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={9}
-                    className="px-4 py-16 text-center text-slate-400"
-                  >
-                    <Receipt size={34} className="mx-auto mb-3 opacity-40" />
-                    <p className="font-medium text-slate-600">
-                      No transactions to display
-                    </p>
-                    <p className="mt-1 text-xs">
-                      Select your filters and generate a report.
-                    </p>
-                  </td>
-                </tr>
-              ) : (
-                rows.map((r, idx) => (
-                  <tr key={`${r.batch}-${r.businessDate}-${idx}`} className="hover:bg-slate-50">
-                    <td className="px-4 py-3 font-mono text-xs text-slate-700">
-                      {r.batch}
-                    </td>
-                    <td className="px-4 py-3 text-slate-700">{r.businessDate}</td>
-                    <td className="px-4 py-3 text-slate-700">{r.station}</td>
-                    <td className="px-4 py-3 text-slate-700">{r.shift}</td>
-                    <td className="px-4 py-3 font-medium text-slate-900">
-                      {r.item}
-                    </td>
-                    <td className="px-4 py-3 tabular-nums text-slate-700">
-                      {r.quantity.toLocaleString('en-PH', {
-                        minimumFractionDigits: 3,
-                        maximumFractionDigits: 3,
-                      })}
-                    </td>
-                    <td className="px-4 py-3 text-slate-600">{r.unit}</td>
-                    <td className="px-4 py-3 tabular-nums text-slate-700">
-                      {formatPeso(r.rate)}
-                    </td>
-                    <td className="px-4 py-3 font-semibold tabular-nums text-slate-900">
-                      {formatPeso(r.grossAmount)}
-                    </td>
+              {transactions.length > 0 ? (
+                transactions.map((row, index) => (
+                  <tr key={`${row['Batch #']}-${row.StationID}-${row.Item}-${index}`} className="hover:bg-slate-50">
+                    <td className="whitespace-nowrap px-4 py-3">{row['Batch #']}</td>
+                    <td className="whitespace-nowrap px-4 py-3">{formatBusinessDate(row['Business Date'])}</td>
+                    <td className="whitespace-nowrap px-4 py-3">{row.StationName || row.StationID}</td>
+                    <td className="whitespace-nowrap px-4 py-3">{row.Shift}</td>
+                    <td className="whitespace-nowrap px-4 py-3 font-medium">{row.Item}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right">{formatNumber(Number(row.Quantity), 3)}</td>
+                    <td className="whitespace-nowrap px-4 py-3">{row.Unit}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right">{formatNumber(Number(row.Rate))}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right">{formatNumber(Number(row['Gross Amount']))}</td>
                   </tr>
                 ))
+              ) : (
+                <tr>
+                  <td colSpan={9} className="px-4 py-16 text-center text-slate-400">
+                    {reportLoading ? (
+                      <>
+                        <p className="font-medium text-slate-600">Generating report...</p>
+                        <p className="mt-1 text-xs">Please wait while the transactions are retrieved.</p>
+                      </>
+                    ) : (
+                      <>
+                        <Receipt size={34} className="mx-auto mb-3 opacity-40" />
+                        <p className="font-medium text-slate-600">No transactions to display</p>
+                        <p className="mt-1 text-xs">Select your filters and generate a report.</p>
+                      </>
+                    )}
+                  </td>
+                </tr>
               )}
             </tbody>
           </table>
@@ -604,9 +639,7 @@ export function SalesTransactionsView() {
 
         <div className="flex justify-end border-t border-slate-200 bg-slate-50 px-5 py-4 text-sm font-semibold">
           <span className="mr-10 text-slate-700">TOTAL</span>
-          <span className="text-green-600">
-            {formatPeso(summary.grossAmount)}
-          </span>
+          <span className="text-green-600">₱{formatNumber(totalGrossAmount)}</span>
         </div>
       </div>
     </div>

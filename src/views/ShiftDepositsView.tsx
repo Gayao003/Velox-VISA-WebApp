@@ -1,13 +1,16 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { FileSpreadsheet, PlusCircle, Pencil, Trash2, MapPin, Landmark } from 'lucide-react';
+import {
+  FileSpreadsheet, PlusCircle, Pencil, Trash2, MapPin, Landmark,
+  CalendarDays, Layers, FileText,
+} from 'lucide-react';
 import { VisaOutletContext } from '../core/layout/AppLayout';
 import { ShiftDepositRecord } from '../models/visa';
 import { firestoreService } from '../services/firestoreService';
 import { ExportService } from '../services/exportService';
 import { useDataCache } from '../context/DataCacheContext';
 import { authService } from '../core/auth/authService';
-import { formatCurrency, todayIso, getNextIncrementRef } from '../lib/format';
+import { formatCurrency, todayIso } from '../lib/format';
 import { Button } from '../core/ui/button';
 import { Input } from '../core/ui/input';
 import { Badge } from '../core/ui/badge';
@@ -25,6 +28,23 @@ import {
 
 type SortField = 'date' | 'stationId' | 'depositSlipRef' | 'source' | 'amount' | 'depositType';
 
+const BANK_OPTIONS = [
+  {
+    name: 'BDO',
+    accounts: [
+      '0202528258',
+      '0696785269',
+    ],
+  },
+
+  {
+    name: 'FIRST VALLEY BANK',
+    accounts: [
+      '2158585698',
+      '2169798858',
+    ],
+  },
+];
 export const ShiftDepositsView: React.FC = () => {
   const { selectedStation, lovs } = useOutletContext<VisaOutletContext>();
   const { toast } = useToast();
@@ -48,13 +68,31 @@ export const ShiftDepositsView: React.FC = () => {
   // Form state
   const [stationId, setStationId] = useState('');
   const [date, setDate] = useState(todayIso());
-  const [shift, setShift] = useState('1ST SHIFT');
+  const [shift, setShift] = useState('');
   const [depositSlipRef, setDepositSlipRef] = useState('');
-  const [source, setSource] = useState('Cash Sale');
-  const [amount, setAmount] = useState<number>(0);
-  const [depositType, setDepositType] = useState('Cash');
+  const [source, setSource] = useState('');
+  const formatAmount = (value: string) => {
+  const cleaned = value.replace(/,/g, '');
+
+  if (cleaned === '') return '';
+
+  const parts = cleaned.split('.');
+  const integerPart = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const decimalPart = parts.length > 1 ? '.' + parts[1].slice(0, 2) : '';
+
+  return integerPart + decimalPart;
+};
+  const [amount, setAmount] = useState<string>('');
+  const [depositType, setDepositType] = useState('');
   const [bankName, setBankName] = useState('');
   const [bankAccountNo, setBankAccountNo] = useState('');
+
+  const selectedBank = BANK_OPTIONS.find(
+    (bank) => bank.name === bankName
+  );
+const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+
+const availableAccounts = selectedBank?.accounts || [];
 
   const openModal = (rec?: ShiftDepositRecord) => {
     if (rec) {
@@ -63,8 +101,8 @@ export const ShiftDepositsView: React.FC = () => {
       setDate(rec.date);
       setShift(rec.shift);
       setDepositSlipRef(rec.depositSlipRef);
-      setSource(rec.source);
-      setAmount(rec.amount);
+      setSource(rec.source || '');
+      setAmount(String(rec.amount));
       setDepositType(rec.depositType);
       setBankName(rec.bankName);
       setBankAccountNo(rec.bankAccountNo);
@@ -74,16 +112,12 @@ export const ShiftDepositsView: React.FC = () => {
         selectedStation !== 'All Stations' ? selectedStation : lovs.stations[0] || 'VLX-AG1'
       );
       setDate(todayIso());
-      setShift(lovs.shifts[0] || '1ST SHIFT');
-      setDepositSlipRef(
-        getNextIncrementRef(
-          'SLIP',
-          records.map((r) => r.depositSlipRef)
-        )
-      );
-      setSource(lovs.sources[0] || 'Cash Sale');
-      setAmount(0);
-      setDepositType(lovs.depositTypes[0] || 'Cash');
+      // New deposits must require an explicit shift selection and manual slip reference.
+      setShift('');
+      setDepositSlipRef('');
+      setSource('');
+      setAmount('');
+      setDepositType(lovs.depositTypes[0] || '');
       setBankName('');
       setBankAccountNo('');
     }
@@ -92,6 +126,20 @@ export const ShiftDepositsView: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!shift.trim()) {
+      toast('Please select a shift', 'error');
+      return;
+    }
+    if (!depositSlipRef.trim()) {
+      toast('Please enter the deposit slip reference', 'error');
+      return;
+    }
+    if (Number(amount.replace(/,/g, '')) <= 0) {
+      toast('Please enter a valid deposit amount', 'error');
+      return;
+    }
+
     setIsSaving(true);
     try {
       const now = new Date().toISOString();
@@ -102,7 +150,7 @@ export const ShiftDepositsView: React.FC = () => {
         shift,
         depositSlipRef: depositSlipRef.trim(),
         source,
-        amount: Number(amount) || 0,
+        amount: Number(amount.replace(/,/g, '')) || 0,
         depositType,
         bankName: bankName.trim(),
         bankAccountNo: bankAccountNo.trim(),
@@ -191,6 +239,9 @@ export const ShiftDepositsView: React.FC = () => {
       ),
     [filtered]
   );
+
+
+
 
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
@@ -396,140 +447,240 @@ export const ShiftDepositsView: React.FC = () => {
         title={editing ? 'Edit Shift Deposit' : 'New Shift Deposit'}
         maxWidth="lg"
       >
-        <form onSubmit={handleSave} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                Station ID <span className="text-red-500">*</span>
-              </label>
-              <select
-                value={stationId}
-                onChange={(e) => setStationId(e.target.value)}
-                className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-semibold"
-                required
-              >
-                {lovs.stations.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
-              </select>
+        <form onSubmit={handleSave} className="space-y-3">
+          {/* SHIFT INFORMATION */}
+          <section className="space-y-3">
+            <div className="flex items-center gap-3 px-4 py-2 bg-[#EFF6FF] border-b border-[#DBEAFE]">
+              <CalendarDays size={15} className="text-[#0E4DA4]" />
+              <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700">
+                Shift Information
+              </h3>
             </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                Date <span className="text-red-500">*</span>
-              </label>
-              <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                Shift <span className="text-red-500">*</span>
-              </label>
-              <select
-                value={shift}
-                onChange={(e) => setShift(e.target.value)}
-                className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-semibold"
-              >
-                {lovs.shifts.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                Deposit Slip Ref. <span className="text-red-500">*</span>
-              </label>
-              <Input
-                value={depositSlipRef}
-                onChange={(e) => setDepositSlipRef(e.target.value)}
-                placeholder="Auto-generated or enter slip #"
-                required
-              />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">
+                  Station ID <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={stationId}
+                  onChange={(e) => setStationId(e.target.value)}
+                  className="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 outline-none focus:border-[#0E4DA4] focus:ring-2 focus:ring-blue-100"
+                  required
+                >
+                  {lovs.stations.map((st) => (
+                    <option key={st} value={st}>{st}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">
+                  Date <span className="text-red-500">*</span>
+                </label>
+                <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">
+                  Shift <span className="text-red-500">*</span>
+                </label>
+                  <select
+                    value={shift}
+                    onChange={(e) => setShift(e.target.value)}
+                    className={`h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold outline-none focus:border-[#0E4DA4] focus:ring-2 focus:ring-blue-100 ${
+                      shift ? 'text-slate-800' : 'text-slate-400'
+                    }`}
+                    required
+                  >
+                    <option value="" disabled className="text-slate-400">
+                      Select shift
+                    </option>
+
+                    {lovs.shifts.map((s) => (
+                      <option key={s} value={s} className="text-slate-800">
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+              </div>
             </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                Source <span className="text-red-500">*</span>
-              </label>
+          </section>
+
+          {/* DEPOSIT DETAILS */}
+          <section className="space-y-3">
+            <div className="flex items-center gap-3 px-4 py-2 bg-[#EFF6FF] border-b border-[#DBEAFE]">
+              <FileText size={15} className="text-[#0E4DA4]" />
+              <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700">
+                Deposit Details
+              </h3>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">
+                  Deposit Slip Ref. <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  value={depositSlipRef}
+                  onChange={(e) => setDepositSlipRef(e.target.value)}
+                  placeholder="Enter deposit slip reference"
+                  required
+                  className="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 outline-none focus:border-[#0E4DA4] focus:ring-2 focus:ring-blue-100"
+
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">
+                  Source <span className="text-red-500">*</span>
+                </label>
               <select
                 value={source}
                 onChange={(e) => setSource(e.target.value)}
-                className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-semibold"
-              >
-                {lovs.sources.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
+                className={`h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold outline-none focus:border-[#0E4DA4] focus:ring-2 focus:ring-blue-100 ${
+                  source ? 'text-slate-800' : 'text-slate-400'
+                }`}
+                required
+                >
+                <option value="" disabled className="text-slate-400">
+                    Select source
                   </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                Deposit Type <span className="text-red-500">*</span>
-              </label>
-              <select
-                value={depositType}
-                onChange={(e) => setDepositType(e.target.value)}
-                className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-semibold"
-              >
-                {lovs.depositTypes.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                Amount (₱) <span className="text-red-500">*</span>
-              </label>
-              <Input
-                type="number"
-                step="0.01"
-                value={amount}
-                onChange={(e) => setAmount(Number(e.target.value) || 0)}
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                Depository Bank Name <span className="text-red-500">*</span>
-              </label>
-              <Input
-                value={bankName}
-                onChange={(e) => setBankName(e.target.value)}
-                placeholder="e.g. BDO / Metrobank / BPI"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                Bank Account No. <span className="text-red-500">*</span>
-              </label>
-              <Input
-                value={bankAccountNo}
-                onChange={(e) => setBankAccountNo(e.target.value)}
-                placeholder="e.g. 00123-4567-89"
-                required
-              />
-            </div>
-          </div>
 
-          <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
-            <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary" isLoading={isSaving}>
-              {editing ? 'Update Deposit' : 'Save Deposit'}
-            </Button>
+                  {lovs.sources.map((s) => (
+                    <option key={s} value={s} className="text-slate-800">
+                      {s}
+                </option>
+                ))}
+              </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">
+                  Deposit Type <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={depositType}
+                  onChange={(e) => setDepositType(e.target.value)}
+                  className="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 outline-none focus:border-[#0E4DA4] focus:ring-2 focus:ring-blue-100"
+                  required
+                >
+                  {lovs.depositTypes.map((t) => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">
+                  Amounts (₱) <span className="text-red-500">*</span>
+                </label>
+            <div className="relative">
+                  <input type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" required className="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 outline-none focus:border-[#0E4DA4] focus:ring-2 focus:ring-blue-100"/>
+            </div>
+              </div>
+            </div>
+          </section>
+
+          {/* BANK INFORMATION */}
+          <section className="space-y-3">
+            <div className="flex items-center gap-3 px-4 py-2 bg-[#EFF6FF] border-b border-[#DBEAFE]">
+              <Landmark size={15} className="text-[#0E4DA4]" />
+              <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700">
+                Bank Information
+              </h3>
+            </div>
+
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-2">
+                  Depository Bank <span className="text-red-500">*</span>
+                </label>
+
+                <select value={bankName} onChange={(e) =>
+                  {
+                    setBankName(e.target.value);
+                    setBankAccountNo('');
+                  }}
+                  required
+                  className={`h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold outline-none focus:border-[#0E4DA4] focus:ring-2 focus:ring-blue-100 ${
+                    bankName ? 'text-slate-800' : 'text-slate-400'}`}
+                >
+                  <option value="" disabled className="text-slate-400">
+                    Select bank
+                  </option>
+
+                  {BANK_OPTIONS.map((bank) => (
+                    <option
+                      key={bank.name}
+                      value={bank.name}
+                      className="text-slate-800"
+                    >
+                      {bank.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-2">
+                  Bank Account No. <span className="text-red-500">*</span>
+                </label>
+
+                <select
+                  value={bankAccountNo}
+                  onChange={(e) => setBankAccountNo(e.target.value)}
+                  disabled={!bankName || availableAccounts.length === 0}
+                  required
+                  className={`h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold outline-none focus:border-[#0E4DA4] focus:ring-2 focus:ring-blue-100 disabled:bg-slate-50 disabled:text-slate-400 ${
+                    bankAccountNo ? 'text-slate-800' : 'text-slate-400'
+                  }`}
+                >
+                  <option value="" disabled className="text-slate-400">
+                    {!bankName
+                      ? ''
+                      : availableAccounts.length === 0
+                        ? 'No accounts available'
+                        : 'Select bank account'}
+                  </option>
+
+                  {availableAccounts.map((account) => (
+                    <option
+                      key={account}
+                      value={account}
+                      className="text-slate-800"
+                    >
+                      {account}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+          </section>
+
+          {/* FOOTER */}
+          <div className="flex flex-col-reverse items-center justify-between gap-2 border-t border-slate-200 pt-3 sm:flex-row">
+            <p className="text-[11px] text-slate-400">
+              <span className="text-red-500">*</span> Required fields
+            </p>
+            <div className="flex w-full items-center gap-2 sm:w-auto">
+            <Button type="button" variant="outline" onClick={() => setShowCancelConfirm(true)} className="flex-1 sm:flex-none">Cancel</Button>
+              <Button
+                type="submit"
+                variant="primary"
+                isLoading={isSaving}
+                className="flex-1 !bg-[#0E4DA4] hover:!bg-[#0B3D83] sm:flex-none"
+              >
+                {editing ? 'Update Deposit' : 'Save Deposit'}
+              </Button>
+            </div>
           </div>
         </form>
       </Modal>
 
+      {/* DELETE CONFIRMATION */}
       <ConfirmationModal
         isOpen={Boolean(toDelete)}
         onClose={() => setToDelete(null)}
@@ -540,6 +691,21 @@ export const ShiftDepositsView: React.FC = () => {
         variant="danger"
         isLoading={isDeleting}
       />
-    </div>
-  );
-};
+
+        {/* CANCEL CONFIRMATION */}
+        <ConfirmationModal
+          isOpen={showCancelConfirm}
+          onClose={() => setShowCancelConfirm(false)}
+          onConfirm={() => {
+            setShowCancelConfirm(false);
+            setIsModalOpen(false);
+            setEditing(null);
+          }}
+          title="Discard Changes?"
+          description="Are you sure you want to cancel? All entered information will be lost."
+          confirmText="Yes, Discard"
+          variant="danger"
+        />
+            </div>
+          );
+        };

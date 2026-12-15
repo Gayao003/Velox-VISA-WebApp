@@ -50,7 +50,7 @@ export const Modal: React.FC<ModalProps> = ({
       >
         <div className="flex items-start justify-between pb-3.5 border-b border-slate-100 shrink-0">
           <div>
-            <h3 className="text-lg font-bold text-slate-900">{title}</h3>
+            <h3 className="text-2xl font-bold text-slate-900">{title}</h3>
             {description && <p className="mt-0.5 text-xs text-slate-500">{description}</p>}
           </div>
           <button

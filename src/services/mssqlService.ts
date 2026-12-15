@@ -2,6 +2,8 @@ const MSSQL_API_URL = (
   import.meta.env.VITE_MSSQL_API_URL || 'http://localhost:3001'
 ).replace(/\/+$/, '');
 
+const MSSQL_API_TOKEN = (import.meta.env.VITE_MSSQL_API_TOKEN || '').trim();
+
 export interface MssqlStation {
   StoreID: number;
   StationName: string;
@@ -21,6 +23,12 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
     response = await fetch(`${MSSQL_API_URL}${path}`, {
       headers: {
         'Content-Type': 'application/json',
+        ...(MSSQL_API_TOKEN
+          ? {
+              Authorization: `Bearer ${MSSQL_API_TOKEN}`,
+              'x-api-key': MSSQL_API_TOKEN,
+            }
+          : {}),
         ...(init?.headers || {}),
       },
       ...init,
