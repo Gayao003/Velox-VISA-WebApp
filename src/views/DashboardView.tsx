@@ -1,25 +1,29 @@
 import React, { useMemo, useState } from 'react';
-import { useNavigate, useOutletContext } from 'react-router-dom';
 import {
-  LayoutDashboard,
   Landmark,
   Wallet,
   Truck,
   Receipt,
   Building2,
   ArrowUpRight,
-  Home,
-  ChevronRight,
   TrendingUp,
   Fuel,
   CheckCircle2,
   Clock,
+  CalendarDays,
+  CircleAlert,
+  ArrowRight,
+  Banknote,
+  ClipboardList,
+  ChartNoAxesCombined,
 } from 'lucide-react';
 import { useDataCache } from '../context/DataCacheContext';
 import { VisaOutletContext } from '../core/layout/AppLayout';
 import { formatStationOption } from '../data/visaMasterData';
 import { formatCurrency } from '../lib/format';
 import { Badge } from '../core/ui/badge';
+import { useNavigate, useOutletContext } from 'react-router-dom';
+import StationMap from './StationMap';
 
 const DONUT_COLORS = ['#0E4DA4', '#0EA5E9', '#00C49A', '#1E293B', '#6366F1', '#64748B'];
 
@@ -268,19 +272,95 @@ export const DashboardView: React.FC = () => {
     };
   }, [deposits, stats]);
 
-  // Purpose Breakdown
-  const purposeBreakdown = useMemo(() => {
-    const map = new Map<string, number>();
-    collections.forEach((c) => {
-      const k = c.purpose || 'Others';
-      map.set(k, (map.get(k) || 0) + (Number(c.amount) || 0));
+
+  // Station Performance — based on uploaded DSR records
+  const stationPerformance = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        station: string;
+        cash: number;
+        cashless: number;
+        totalSales: number;
+        reportCount: number;
+        variance: number;
+      }
+    >();
+
+    dsrCashReports.forEach((r) => {
+      if (!r.stationId) return;
+
+      const current = map.get(r.stationId) || {
+        station: r.stationId,
+        cash: 0,
+        cashless: 0,
+        totalSales: 0,
+        reportCount: 0,
+        variance: 0,
+      };
+
+      const cash = Number(r.cashOnHand) || 0;
+      const cashless = sumDsrCashless(r);
+
+      current.cash += cash;
+      current.cashless += cashless;
+      current.totalSales += cash + cashless;
+      current.reportCount += 1;
+      current.variance += Number(r.variance) || 0;
+
+      map.set(r.stationId, current);
     });
-    const maxAmt = Math.max(1, ...Array.from(map.values()));
-    return Array.from(map.entries())
-      .map(([label, amount]) => ({ label, amount, widthPct: (amount / maxAmt) * 100 }))
-      .sort((a, b) => b.amount - a.amount)
-      .slice(0, 6);
-  }, [collections]);
+
+    return Array.from(map.values()).sort(
+      (a, b) => b.totalSales - a.totalSales
+    );
+  }, [dsrCashReports]);
+
+  // Reconciliation Alerts — based on uploaded DSR records
+  const reconciliationAlerts = useMemo(() => {
+    const alerts: {
+      station: string;
+      date: string;
+      title: string;
+      detail: string;
+      amount: number;
+      severity: 'Critical' | 'Review';
+    }[] = [];
+
+    dsrCashReports.forEach((r) => {
+      const variance = Number(r.variance) || 0;
+
+      if (Math.abs(variance) > 0.01) {
+        alerts.push({
+          station: r.stationId,
+          date: r.date || 'Date unavailable',
+          title: 'DSR Variance',
+          detail: 'Recorded DSR report has a non-zero variance.',
+          amount: variance,
+          severity: 'Critical',
+        });
+      }
+
+      (r.reconcilingItems || []).forEach((item) => {
+        alerts.push({
+          station: r.stationId,
+          date: r.date || 'Date unavailable',
+          title: 'Reconciling Item',
+          detail: 'An item requires reconciliation.',
+          amount: Number(item.amount) || 0,
+          severity: 'Review',
+        });
+      });
+    });
+
+    return alerts.sort((a, b) => {
+      if (a.severity !== b.severity) {
+        return a.severity === 'Critical' ? -1 : 1;
+      }
+      return b.date.localeCompare(a.date);
+    });
+  }, [dsrCashReports]);
+
 
   // Active Stations across all 5 registries
   const topStations = useMemo(() => {
@@ -345,254 +425,270 @@ export const DashboardView: React.FC = () => {
   }, [deposits, collections, bankPickups, vdsRecords, dsrCashReports]);
 
   // SVG Donut segments
+
+  // DSR Reconciliation Health
+  const dsrReconciliationBreakdown = useMemo(() => {
+    let matched = 0;
+    let needsReview = 0;
+    let withVariance = 0;
+
+    dsrCashReports.forEach((report) => {
+      const variance = Number(report.variance) || 0;
+      const reconcilingItems = report.reconcilingItems || [];
+
+      if (Math.abs(variance) > 0.01) {
+        withVariance++;
+      } else if (reconcilingItems.length > 0) {
+        needsReview++;
+      } else {
+        matched++;
+      }
+    });
+
+    const total = matched + needsReview + withVariance;
+
+    const items = [
+      { label: 'Matched', count: matched, color: '#10B981' },
+      { label: 'Needs Review', count: needsReview, color: '#F59E0B' },
+      { label: 'With Variance', count: withVariance, color: '#EF4444' },
+    ].map((item) => ({
+      ...item,
+      pct: total > 0 ? (item.count / total) * 100 : 0,
+    }));
+
+    return {
+      items,
+      total,
+      matchedPct: total > 0 ? (matched / total) * 100 : 0,
+    };
+  }, [dsrCashReports]);
+
+  // SVG Donut segments
   const donutSegments = useMemo(() => {
     const r = 54;
     const circumference = 2 * Math.PI * r;
     let offset = 0;
-    return paymentBreakdown.items.map((item) => {
+
+    return dsrReconciliationBreakdown.items.map((item) => {
       const dash = (item.pct / 100) * circumference;
-      const seg = { ...item, dash, gap: circumference - dash, offset };
+      const segment = {
+        ...item,
+        dash,
+        gap: circumference - dash,
+        offset,
+      };
       offset += dash;
-      return seg;
+      return segment;
     });
-  }, [paymentBreakdown]);
+  }, [dsrReconciliationBreakdown]);
+
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
-      {/* Header */}
-      <div className="flex flex-col gap-1.5 pb-4 border-b border-slate-200">
-        <nav className="flex items-center gap-1.5 text-xs text-slate-500 mb-1">
-          <Home className="h-3.5 w-3.5 text-slate-400" />
-          <ChevronRight className="h-3 w-3 text-slate-400" />
-          <span className="font-medium">TRACE</span>
-          <ChevronRight className="h-3 w-3 text-slate-400" />
-          <span className="font-bold text-slate-900">Dashboard</span>
-        </nav>
-
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
-              Station Operations Dashboard
-            </h1>
-            <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-50 text-[#0E4DA4] border border-blue-200 flex items-center gap-1">
-              <LayoutDashboard className="h-3 w-3" />
-              Live Overview
-            </span>
+    <div className="min-h-full w-full space-y-5 bg-[#F4F7FC] px-2 py-3 text-[#18243A] sm:px-3 sm:py-4 animate-in fade-in duration-300">
+      {/* PAGE INTRO */}
+      <section className="relative overflow-hidden rounded-[26px] bg-gradient-to-br from-[#101B4D] via-[#153A78] to-[#1760A8] p-6 text-white shadow-lg shadow-blue-950/10 sm:p-8">
+        <div className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full border-[38px] border-white/5" />
+        <div className="pointer-events-none absolute -bottom-28 right-32 h-64 w-64 rounded-full bg-[#00C987]/10 blur-2xl" />
+        <div className="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+          <div className="max-w-2xl">
+            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-blue-100">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#00D49A] shadow-[0_0_0_4px_rgba(0,212,154,0.14)]" />
+              TRACE · Operations overview
+            </div>
+            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Station Operations</h1>
+            <p className="mt-2 max-w-xl text-sm leading-6 text-blue-100/80">
+              A consolidated view of deposits, collections, bank pickups, VDS and DSR cash.
+              Monitor daily activity and identify items that need attention.
+            </p>
           </div>
+          <div className="flex items-center justify-end">
+            
+            <div className="flex flex-col gap-3">
 
-          <div className="flex items-center gap-2 text-xs text-slate-500 font-semibold">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200">
-              <Building2 className="h-3.5 w-3.5 text-[#0E4DA4]" />
-              {selectedStation === 'All Stations'
-                ? `${stats.activeStations} Active Station(s)`
-                : formatStationOption(selectedStation)}
-            </span>
+              {/* SELECTED STATION BOX */}
+              <div className="rounded-xl border border-white/15 bg-white/10 px-4 py-3">
+                <div className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-wider text-blue-100/75">
+                  <Building2 className="h-3.5 w-3.5" />
+                  Selected Station
+                </div>
+
+                <div className="mt-1 text-base font-bold text-white">
+                  {selectedStation === 'All Stations'
+                    ? 'All Stations'
+                    : formatStationOption(selectedStation)}
+                </div>
+              </div>
+
+              {/* DATE BOX */}
+              <div className="rounded-xl border border-white/15 bg-white/10 px-4 py-3">
+                <div className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-wider text-blue-100/75">
+                  <CalendarDays className="h-3.5 w-3.5" />
+                  Date
+                </div>
+
+                <div className="mt-1 text-base font-bold text-white">
+                  {new Intl.DateTimeFormat('en-PH', {
+                    timeZone: 'Asia/Manila',
+                    weekday: 'long',
+                    month: 'long',
+                    day: 'numeric',
+                    year: 'numeric',
+                  }).format(new Date())}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
-        <p className="text-xs text-slate-500 font-medium">
-          Real-time summary across Shift Deposits, Shift Collections, Bank Pickups, VDS Registry, and DSR Cash Consolidated
-        </p>
-      </div>
+      </section>
+      
+      {/* TRACE STATION MAP */}
+      <StationMap />
 
-      {/* 5 Primary Registry KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
-        <button
-          onClick={() => navigate('/shift-deposits')}
-          className="text-left p-5 rounded-2xl bg-white border border-slate-200 shadow-card hover:border-blue-300 hover:shadow-md transition-all duration-200 group cursor-pointer"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Shift Deposits
-            </span>
-            <div className="p-2 rounded-xl bg-blue-50 text-[#0E4DA4] group-hover:bg-[#0E4DA4] group-hover:text-white transition-colors">
-              <Landmark className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-extrabold text-slate-900 mt-2 font-mono">
-            ₱{formatCurrency(stats.totalDeposits)}
-          </div>
-          <div className="mt-2 flex items-center justify-between text-xs text-slate-500">
-            <span>{stats.depositCount} slip(s) recorded</span>
-            <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 group-hover:text-[#0E4DA4] transition-colors" />
-          </div>
-        </button>
 
-        <button
-          onClick={() => navigate('/shift-collections')}
-          className="text-left p-5 rounded-2xl bg-white border border-slate-200 shadow-card hover:border-emerald-300 hover:shadow-md transition-all duration-200 group cursor-pointer"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Shift Collections
-            </span>
-            <div className="p-2 rounded-xl bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
-              <Wallet className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-extrabold text-emerald-700 mt-2 font-mono">
-            ₱{formatCurrency(stats.totalCollections)}
-          </div>
-          <div className="mt-2 flex items-center justify-between text-xs text-slate-500">
-            <span>{stats.collectionCount} collection(s)</span>
-            <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 group-hover:text-emerald-600 transition-colors" />
-          </div>
-        </button>
+      {/* PRIMARY METRICS */}
+      <section className="grid grid-cols-5 gap-3">
+        {[
+          {
+            label: 'Shift Deposits',
+            amount: stats.totalDeposits,
+            detail: `${stats.depositCount} slips recorded`,
+            icon: Landmark,
+            tint: 'bg-blue-50 text-[#174EA6]',
+            route: '/shift-deposits',
+          },
+          {
+            label: 'Shift Collections',
+            amount: stats.totalCollections,
+            detail: `${stats.collectionCount} collections`,
+            icon: Wallet,
+            tint: 'bg-emerald-50 text-emerald-700',
+            route: '/shift-collections',
+          },
+          {
+            label: 'Bank Pickups',
+            amount: stats.pickupCountedTotal,
+            detail: `${stats.pickupCount} pickups recorded`,
+            icon: Truck,
+            tint: 'bg-sky-50 text-sky-700',
+            route: '/bank-pickups',
+          },
+          {
+            label: 'VDS Validated',
+            amount: stats.totalVds,
+            detail: `${stats.vdsCount} VDS entries`,
+            icon: Receipt,
+            tint: 'bg-indigo-50 text-indigo-700',
+            route: '/vds-registry',
+          },
+          {
+            label: 'DSR Cash on Hand',
+            amount: stats.totalDsrCashOnHand,
+            detail: `${stats.dsrCount} shift reports`,
+            icon: Fuel,
+            tint: 'bg-cyan-50 text-cyan-700',
+            route: '/dsr-fuel-sales',
+          },
+        ].map((item) => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.label}
+              onClick={() => navigate(item.route)}
+              className="group rounded-2xl border border-[#E3EAF4] bg-white p-3 lg:p-4 text-left shadow-sm shadow-slate-900/[0.025] transition duration-200 hover:-translate-y-1 hover:border-blue-200 hover:shadow-lg hover:shadow-blue-950/[0.06]"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-slate-500">{item.label}</span>
+                <span className={`rounded-xl p-2.5 ${item.tint}`}>
+                  <Icon className="h-[18px] w-[18px]" />
+                </span>
+              </div>
+              <div className="mt-5 whitespace-nowrap text-[clamp(13px,1.4vw,21px)] font-extrabold tracking-tight text-[#172554]">
+                ₱{formatCurrency(item.amount)}
+              </div>
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <span className="truncate text-[11px] text-slate-500">{item.detail}</span>
+                <ArrowUpRight className="h-4 w-4 shrink-0 text-slate-300 transition group-hover:text-[#174EA6]" />
+              </div>
+            </button>
+          );
+        })}
+      </section>
 
-        <button
-          onClick={() => navigate('/bank-pickups')}
-          className="text-left p-5 rounded-2xl bg-white border border-slate-200 shadow-card hover:border-amber-300 hover:shadow-md transition-all duration-200 group cursor-pointer"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Bank Pickups
-            </span>
-            <div className="p-2 rounded-xl bg-amber-50 text-amber-600 group-hover:bg-amber-500 group-hover:text-white transition-colors">
-              <Truck className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-extrabold text-amber-600 mt-2 font-mono">
-            ₱{formatCurrency(stats.pickupCountedTotal)}
-          </div>
-          <div className="mt-2 flex items-center justify-between text-xs text-slate-500">
-            <span>
-              {stats.pickupCount} pickup(s) • In-Transit: ₱{formatCurrency(stats.pickupInTransit)}
-            </span>
-            <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 group-hover:text-amber-600 transition-colors" />
-          </div>
-        </button>
-
-        <button
-          onClick={() => navigate('/vds-registry')}
-          className="text-left p-5 rounded-2xl bg-white border border-slate-200 shadow-card hover:border-slate-400 hover:shadow-md transition-all duration-200 group cursor-pointer"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              VDS Validated Deposits
-            </span>
-            <div className="p-2 rounded-xl bg-slate-100 text-slate-800 group-hover:bg-slate-800 group-hover:text-white transition-colors">
-              <Receipt className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-extrabold text-slate-900 mt-2 font-mono">
-            ₱{formatCurrency(stats.totalVds)}
-          </div>
-          <div className="mt-2 flex items-center justify-between text-xs text-slate-500">
-            <span>{stats.vdsCount} VDS entry(ies)</span>
-            <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-900 transition-colors" />
-          </div>
-        </button>
-
-        <button
-          onClick={() => navigate('/dsr-fuel-sales')}
-          className="text-left p-5 rounded-2xl bg-white border border-slate-200 shadow-card hover:border-sky-300 hover:shadow-md transition-all duration-200 group cursor-pointer"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              DSR Cash on Hand
-            </span>
-            <div className="p-2 rounded-xl bg-sky-50 text-sky-600 group-hover:bg-sky-600 group-hover:text-white transition-colors">
-              <Fuel className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-extrabold text-sky-700 mt-2 font-mono">
-            ₱{formatCurrency(stats.totalDsrCashOnHand)}
-          </div>
-          <div className="mt-2 flex items-center justify-between text-xs text-slate-500">
-            <span>
-              {stats.dsrCount} shift(s) • Cashless: ₱{formatCurrency(stats.totalDsrCashless)}
-            </span>
-            <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 group-hover:text-sky-600 transition-colors" />
-          </div>
-        </button>
-      </div>
-
-      {/* Row 2: Daily 5-Registry Trend & Collection Payment Mix */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2 p-5 rounded-2xl bg-white border border-slate-200 shadow-card flex flex-col justify-between">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+      {/* DAILY TREND + COLLECTION MIX */}
+      <section className="grid grid-cols-1 lg:grid-cols-[1.8fr_0.8fr] gap-4">
+        <div className="min-w-0 rounded-2xl border border-[#E3EAF4] bg-white p-4 shadow-sm">
+          <div className="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
             <div>
-              <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-                <TrendingUp className="h-4 w-4 text-[#0E4DA4]" />
-                <span>Daily Operations Trend</span>
-              </h3>
-              <p className="text-[11px] text-slate-500">
-                DSR (Cash + Cashless), Shift Deposits, Bank Pickups, VDS & Collections (last 7 dates)
-              </p>
+              <div className="flex items-center gap-2">
+                <span className="rounded-xl bg-blue-50 p-2.5 text-[#174EA6]">
+                  <ChartNoAxesCombined className="h-[18px] w-[18px]" />
+                </span>
+                <div>
+                  <h2 className="text-[15px] font-bold text-[#172554]">Daily Operations Trend</h2>
+                  <p className="mt-0.5 text-[11px] text-slate-500">Activity across the last 7 recorded dates</p>
+                </div>
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold">
-              <span className="flex items-center gap-1.5 text-slate-600">
-                <span className="h-2.5 w-2.5 rounded-sm bg-sky-500" /> DSR Tender
-              </span>
-              <span className="flex items-center gap-1.5 text-slate-600">
-                <span className="h-2.5 w-2.5 rounded-sm bg-[#0E4DA4]" /> Deposits
-              </span>
-              <span className="flex items-center gap-1.5 text-slate-600">
-                <span className="h-2.5 w-2.5 rounded-sm bg-amber-500" /> Pickups
-              </span>
-              <span className="flex items-center gap-1.5 text-slate-600">
-                <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> VDS
-              </span>
-              <span className="flex items-center gap-1.5 text-slate-600">
-                <span className="h-2.5 w-2.5 rounded-sm bg-slate-800" /> Collections
-              </span>
+            <div className="flex flex-wrap gap-x-3 gap-y-2 text-[10px] font-semibold text-slate-500">
+              {[
+                ['bg-sky-500', 'DSR Tender'],
+                ['bg-[#174EA6]', 'Deposits'],
+                ['bg-amber-500', 'Pickups'],
+                ['bg-emerald-500', 'VDS'],
+                ['bg-slate-400', 'Collections'],
+              ].map(([color, label]) => (
+                <span key={label} className="inline-flex items-center gap-1.5">
+                  <span className={`h-2 w-2 rounded-sm ${color}`} />
+                  {label}
+                </span>
+              ))}
             </div>
           </div>
 
           {dailyTrend.items.length === 0 ? (
-            <div className="h-52 flex items-center justify-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl">
+            <div className="flex h-60 items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 text-xs text-slate-400">
               Add records to view daily trend charts
             </div>
           ) : (
-            <div className="h-56 flex items-end justify-around gap-3 pt-6 pb-2 px-2 border-b border-slate-100">
+            <div className="flex h-60 items-end justify-around gap-2 rounded-xl bg-[#F8FAFE] px-3 pb-3 pt-6 sm:gap-4">
               {dailyTrend.items.map((d) => {
-                const dsrH = d.dsr > 0 ? Math.max(4, (d.dsr / dailyTrend.maxVal) * 100) : 2;
-                const depH = d.deposits > 0 ? Math.max(4, (d.deposits / dailyTrend.maxVal) * 100) : 2;
-                const bpkH = d.pickups > 0 ? Math.max(4, (d.pickups / dailyTrend.maxVal) * 100) : 2;
-                const vdsH = d.vds > 0 ? Math.max(4, (d.vds / dailyTrend.maxVal) * 100) : 2;
-                const colH = d.collections > 0 ? Math.max(4, (d.collections / dailyTrend.maxVal) * 100) : 2;
+                const values = [
+                  { value: d.dsr, color: 'bg-sky-500' },
+                  { value: d.deposits, color: 'bg-[#174EA6]' },
+                  { value: d.pickups, color: 'bg-amber-500' },
+                  { value: d.vds, color: 'bg-emerald-500' },
+                  { value: d.collections, color: 'bg-slate-400' },
+                ];
                 const isHovered = hoveredDay === d.date;
                 return (
                   <div
                     key={d.date}
                     onMouseEnter={() => setHoveredDay(d.date)}
                     onMouseLeave={() => setHoveredDay(null)}
-                    className="relative flex-1 flex flex-col items-center gap-2 h-full justify-end group"
+                    className="group relative flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2"
                   >
                     {isHovered && (
-                      <div className="absolute -top-2 z-10 px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-[10px] font-mono shadow-lg whitespace-nowrap pointer-events-none">
-                        <div className="font-bold text-sky-300 mb-0.5">{d.date}</div>
+                      <div className="absolute bottom-[calc(100%-1.5rem)] z-20 mb-2 min-w-40 rounded-xl bg-[#101B4D] px-3 py-2.5 text-[10px] text-white shadow-xl">
+                        <div className="mb-1.5 font-bold text-emerald-300">{d.date}</div>
                         <div>DSR: ₱{formatCurrency(d.dsr)}</div>
-                        <div>Dep: ₱{formatCurrency(d.deposits)}</div>
-                        <div>BPK: ₱{formatCurrency(d.pickups)}</div>
+                        <div>Deposits: ₱{formatCurrency(d.deposits)}</div>
+                        <div>Pickups: ₱{formatCurrency(d.pickups)}</div>
                         <div>VDS: ₱{formatCurrency(d.vds)}</div>
-                        <div>Col: ₱{formatCurrency(d.collections)}</div>
+                        <div>Collections: ₱{formatCurrency(d.collections)}</div>
                       </div>
                     )}
-                    <div className="w-full flex items-end justify-center gap-1 h-40">
-                      <div
-                        style={{ height: `${dsrH}%` }}
-                        className="w-2 sm:w-3 rounded-t-md bg-sky-500 group-hover:bg-sky-400 transition-all duration-500"
-                      />
-                      <div
-                        style={{ height: `${depH}%` }}
-                        className="w-2 sm:w-3 rounded-t-md bg-[#0E4DA4] group-hover:bg-[#09397D] transition-all duration-500"
-                      />
-                      <div
-                        style={{ height: `${bpkH}%` }}
-                        className="w-2 sm:w-3 rounded-t-md bg-amber-500 group-hover:bg-amber-400 transition-all duration-500"
-                      />
-                      <div
-                        style={{ height: `${vdsH}%` }}
-                        className="w-2 sm:w-3 rounded-t-md bg-emerald-500 group-hover:bg-emerald-400 transition-all duration-500"
-                      />
-                      <div
-                        style={{ height: `${colH}%` }}
-                        className="w-2 sm:w-3 rounded-t-md bg-slate-800 group-hover:bg-slate-600 transition-all duration-500"
-                      />
+                    <div className="flex h-48 w-full items-end justify-center gap-0.5 sm:gap-1">
+                      {values.map((v, index) => (
+                        <div
+                          key={index}
+                          style={{
+                            height: `${v.value > 0 ? Math.max(3, (v.value / dailyTrend.maxVal) * 100) : 1}%`,
+                          }}
+                          className={`w-1.5 max-w-3 flex-1 rounded-t-sm ${v.color} transition-opacity group-hover:opacity-80 sm:w-2`}
+                        />
+                      ))}
                     </div>
-                    <span className="text-[10px] font-semibold text-slate-500 truncate max-w-full">
-                      {d.date.slice(5)}
-                    </span>
+                    <span className="max-w-full truncate text-[10px] font-semibold text-slate-500">{d.date.slice(5)}</span>
                   </div>
                 );
               })}
@@ -600,19 +696,30 @@ export const DashboardView: React.FC = () => {
           )}
         </div>
 
-        {/* Donut Chart: Payment Type Breakdown */}
-        <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-card flex flex-col justify-between">
-          <div>
-            <h3 className="text-sm font-extrabold text-slate-900">Collection Payment Mix</h3>
-            <p className="text-[11px] text-slate-500">Breakdown by payment type</p>
-          </div>
 
-          {paymentBreakdown.items.length === 0 ? (
-            <div className="h-52 flex items-center justify-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl my-3">
-              No collections recorded yet
+          <div className="min-w-0 rounded-2xl border border-[#E3EAF4] bg-white p-4 shadow-sm">
+            <div className="flex items-center gap-2">
+              <span className="rounded-xl bg-emerald-50 p-2.5 text-emerald-700">
+                <CheckCircle2 className="h-[18px] w-[18px]" />
+              </span>
+              <div>
+                <h2 className="text-[15px] font-bold text-[#172554]">
+                  DSR Summary
+                </h2>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  Matched reports and items requiring review
+                </p>
+              </div>
+            </div>
+
+
+          {dsrReconciliationBreakdown.total === 0 ? (
+            <div className="mt-5 flex h-36 items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 text-xs text-slate-400">
+              No DSR reports recorded yet
             </div>
           ) : (
-            <div className="flex flex-col items-center gap-4 my-3">
+            <div className="flex flex-col items-center pt-4 pb-2">
+              {/* Centered Donut Chart */}
               <div className="relative h-36 w-36">
                 <svg viewBox="0 0 140 140" className="h-full w-full -rotate-90">
                   <circle
@@ -620,9 +727,10 @@ export const DashboardView: React.FC = () => {
                     cy="70"
                     r="54"
                     fill="none"
-                    stroke="#F1F5F9"
-                    strokeWidth="16"
+                    stroke="#E8EEF6"
+                    strokeWidth="15"
                   />
+
                   {donutSegments.map((seg) => (
                     <circle
                       key={seg.label}
@@ -631,33 +739,37 @@ export const DashboardView: React.FC = () => {
                       r="54"
                       fill="none"
                       stroke={seg.color}
-                      strokeWidth="16"
+                      strokeWidth="15"
                       strokeDasharray={`${seg.dash} ${seg.gap}`}
                       strokeDashoffset={-seg.offset}
-                      className="transition-all duration-500"
+                      strokeLinecap="butt"
                     />
                   ))}
                 </svg>
+
                 <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                  <span className="text-[10px] font-bold uppercase text-slate-400">Total</span>
-                  <span className="text-xs font-extrabold text-slate-900 font-mono">
-                    ₱{formatCurrency(paymentBreakdown.total)}
+                  <span className="text-2xl font-extrabold tracking-tight text-[#172554]">
+                    {dsrReconciliationBreakdown.matchedPct.toFixed(1)}%
+                  </span>
+                  <span className="mt-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                    Matched
                   </span>
                 </div>
               </div>
 
-              <div className="w-full space-y-1.5">
-                {paymentBreakdown.items.map((item) => (
-                  <div key={item.label} className="flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="h-2.5 w-2.5 rounded-full shrink-0"
-                        style={{ backgroundColor: item.color }}
-                      />
-                      <span className="font-semibold text-slate-700">{item.label}</span>
-                    </div>
-                    <span className="font-mono font-bold text-slate-900">
-                      {item.pct.toFixed(1)}%
+              {/* Status Summary Below Donut */}
+              <div className="mt-5 grid w-full grid-cols-3 gap-2 border-t border-slate-100 pt-4">
+                {dsrReconciliationBreakdown.items.map((item) => (
+                  <div key={item.label} className="flex min-w-0 flex-col items-center gap-1.5 text-center">
+                    <span
+                      className="h-2.5 w-2.5 rounded-full"
+                      style={{ backgroundColor: item.color }}
+                    />
+                    <span className="text-[10px] font-medium leading-tight text-slate-500">
+                      {item.label}
+                    </span>
+                    <span className="text-base font-extrabold tabular-nums text-[#172554]">
+                      {item.count}
                     </span>
                   </div>
                 ))}
@@ -665,230 +777,281 @@ export const DashboardView: React.FC = () => {
             </div>
           )}
         </div>
-      </div>
+      </section>
 
-      {/* Row 3: DSR Cashless & Variance Summary + Deposit/Pickup/VDS Reconciliation */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-card space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-                <Fuel className="h-4 w-4 text-sky-600" />
-                <span>DSR Cashless Tenders & Reconciling Summary</span>
-              </h3>
-              <p className="text-[11px] text-slate-500">
-                Cash accounting variance, cashless channels, and reconciling items
-              </p>
+      {/* RECONCILIATION PANELS */}
+      <section className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+        <div className="rounded-2xl border border-[#E3EAF4] bg-white p-5 shadow-sm sm:p-6">
+          <div className="mb-5 flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="rounded-xl bg-blue-50 p-2.5 text-[#174EA6]">
+                <ClipboardList className="h-[18px] w-[18px]" />
+              </span>
+              <div>
+                <h2 className="text-[15px] font-bold text-[#172554]">DSR Cashless &amp; Variance</h2>
+                <p className="mt-0.5 text-[11px] text-slate-500">Tender channels and reconciling items</p>
+              </div>
             </div>
-            <button
-              onClick={() => navigate('/dsr-fuel-sales')}
-              className="text-[11px] font-bold text-[#0E4DA4] hover:underline cursor-pointer"
-            >
-              View DSR →
+            <button onClick={() => navigate('/dsr-fuel-sales')} className="shrink-0 text-[11px] font-bold text-[#174EA6] hover:text-emerald-600">
+              View DSR <ArrowRight className="ml-1 inline h-3.5 w-3.5" />
             </button>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200">
-              <div className="text-[11px] font-bold text-[#0E4DA4]">Cash to be Accounted</div>
-              <div className="text-lg font-extrabold font-mono text-slate-900 mt-1">
-                ₱{formatCurrency(stats.totalDsrCashToAccount)}
-              </div>
+            <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-4">
+              <div className="text-[10px] font-bold uppercase tracking-wide text-blue-800">Cash to be Accounted</div>
+              <div className="mt-2 text-lg font-extrabold text-[#172554]">₱{formatCurrency(stats.totalDsrCashToAccount)}</div>
             </div>
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-              <div className="text-[11px] font-bold text-slate-600">
-                Net Variance ({dsrBreakdown.reconcilingCount} Rec. Items)
-              </div>
-              <div
-                className={`text-lg font-extrabold font-mono mt-1 ${
-                  stats.totalDsrVariance < -0.01 ? 'text-red-600' : 'text-emerald-600'
-                }`}
-              >
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <div className="text-[10px] font-bold uppercase tracking-wide text-slate-600">Net Variance · {dsrBreakdown.reconcilingCount} items</div>
+              <div className={`mt-2 text-lg font-extrabold ${stats.totalDsrVariance < -0.01 ? 'text-red-600' : 'text-emerald-600'}`}>
                 {stats.totalDsrVariance >= 0 ? '+' : ''}₱{formatCurrency(stats.totalDsrVariance)}
               </div>
             </div>
           </div>
 
-          <div className="space-y-2.5 pt-1">
+          <div className="mt-5 space-y-4">
             {dsrBreakdown.channels.map((ch) => (
-              <div key={ch.label} className="space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-slate-700">{ch.label}</span>
-                  <span className="font-mono font-bold text-slate-900">
-                    ₱{formatCurrency(ch.amount)}
-                  </span>
+              <div key={ch.label}>
+                <div className="mb-1.5 flex items-center justify-between text-xs">
+                  <span className="font-medium text-slate-600">{ch.label}</span>
+                  <span className="font-bold tabular-nums text-[#172554]">₱{formatCurrency(ch.amount)}</span>
                 </div>
-                <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
-                  <div
-                    style={{ width: `${ch.widthPct}%` }}
-                    className={`h-full rounded-full ${ch.color} transition-all duration-500`}
-                  />
+                <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                  <div style={{ width: `${ch.widthPct}%` }} className={`h-full rounded-full ${ch.color}`} />
                 </div>
               </div>
             ))}
           </div>
+          <div className="mt-5 flex items-center justify-between rounded-xl bg-[#F7FAFE] px-4 py-3 text-xs">
+            <span className="font-medium text-slate-500">Total cashless</span>
+            <span className="font-extrabold text-[#174EA6]">₱{formatCurrency(dsrBreakdown.totalCashless)}</span>
+          </div>
         </div>
 
-        {/* Bank Pickup & VDS Reconciliation */}
-        <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-card space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-                <Truck className="h-4 w-4 text-amber-600" />
-                <span>Deposit, Pickup & VDS Reconciliation</span>
-              </h3>
-              <p className="text-[11px] text-slate-500">
-                Cross-check across Shift Deposits, Bank Pickups, and VDS Registry
-              </p>
+        <div className="rounded-2xl border border-[#E3EAF4] bg-white p-5 shadow-sm sm:p-6">
+          <div className="mb-5 flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="rounded-xl bg-indigo-50 p-2.5 text-indigo-700">
+                <Landmark className="h-[18px] w-[18px]" />
+              </span>
+              <div>
+                <h2 className="text-[15px] font-bold text-[#172554]">Deposit, Pickup &amp; VDS Reconciliation</h2>
+                <p className="mt-0.5 text-[11px] text-slate-500">Cross-check deposits, bank pickups and VDS</p>
+              </div>
             </div>
-            <button
-              onClick={() => navigate('/bank-pickups')}
-              className="text-[11px] font-bold text-[#0E4DA4] hover:underline cursor-pointer"
-            >
-              View Pickups →
+            <button onClick={() => navigate('/bank-pickups')} className="shrink-0 text-[11px] font-bold text-[#174EA6] hover:text-emerald-600">
+              View Pickups <ArrowRight className="ml-1 inline h-3.5 w-3.5" />
             </button>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200">
-              <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-700">
+            <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-4">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>Deposited Pickups ({stats.pickupDepositedCount})</span>
+                Deposited · {stats.pickupDepositedCount}
               </div>
-              <div className="text-lg font-extrabold font-mono text-emerald-800 mt-1">
-                ₱{formatCurrency(stats.pickupDeposited)}
-              </div>
+              <div className="mt-2 text-lg font-extrabold text-emerald-900">₱{formatCurrency(stats.pickupDeposited)}</div>
             </div>
-            <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200">
-              <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-700">
+            <div className="rounded-xl border border-amber-100 bg-amber-50/70 p-4">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-amber-800">
                 <Clock className="h-3.5 w-3.5" />
-                <span>In-Transit Pickups ({stats.pickupInTransitCount})</span>
+                In-transit · {stats.pickupInTransitCount}
               </div>
-              <div className="text-lg font-extrabold font-mono text-amber-800 mt-1">
-                ₱{formatCurrency(stats.pickupInTransit)}
-              </div>
+              <div className="mt-2 text-lg font-extrabold text-amber-900">₱{formatCurrency(stats.pickupInTransit)}</div>
             </div>
           </div>
 
-          <div className="space-y-2.5 text-xs pt-1">
-            <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
-              <span className="text-slate-600 font-medium">Bank Pickup Slip vs Counted</span>
-              <span className="font-mono font-bold text-slate-900">
-                ₱{formatCurrency(stats.pickupSlipTotal)} / ₱{formatCurrency(stats.pickupCountedTotal)}{' '}
-                <span
-                  className={
-                    reconciliationStats.pickupVariance === 0
-                      ? 'text-emerald-600'
-                      : 'text-amber-600'
-                  }
-                >
+          <div className="mt-4 divide-y divide-slate-100 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 py-3">
+              <span className="text-slate-500">Pickup slip vs. counted</span>
+              <span className="font-bold tabular-nums text-[#172554]">
+                ₱{formatCurrency(stats.pickupSlipTotal)} / ₱{formatCurrency(stats.pickupCountedTotal)}
+                <span className={reconciliationStats.pickupVariance === 0 ? 'ml-1 text-emerald-600' : 'ml-1 text-amber-600'}>
                   (Var: ₱{formatCurrency(reconciliationStats.pickupVariance)})
                 </span>
               </span>
             </div>
-            <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
-              <span className="text-slate-600 font-medium">VDS Validated vs Shift Deposits</span>
-              <span className="font-mono font-bold text-slate-900">
-                {reconciliationStats.vdsCoveragePct.toFixed(1)}% matched{' '}
-                <span className="text-slate-500">
-                  (Δ ₱{formatCurrency(reconciliationStats.vdsVsDepositDiff)})
-                </span>
+            <div className="flex flex-wrap items-center justify-between gap-2 py-3">
+              <span className="text-slate-500">VDS vs. shift deposits</span>
+              <span className="font-bold tabular-nums text-[#172554]">
+                {reconciliationStats.vdsCoveragePct.toFixed(1)}% matched
+                <span className="ml-1 font-medium text-slate-500">(Δ ₱{formatCurrency(reconciliationStats.vdsVsDepositDiff)})</span>
               </span>
             </div>
-            <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
-              <span className="text-slate-600 font-medium">Reconciling Items Total</span>
-              <span className="font-mono font-bold text-amber-700">
-                ₱{formatCurrency(dsrBreakdown.reconcilingTotal)}
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2 py-3">
+              <span className="text-slate-500">Reconciling items total</span>
+              <span className="font-bold tabular-nums text-amber-700">₱{formatCurrency(dsrBreakdown.reconcilingTotal)}</span>
             </div>
             {reconciliationStats.depositTypes.length > 0 && (
-              <div className="flex items-center justify-between pt-1">
-                <span className="text-slate-600 font-medium">Shift Deposit Mix</span>
-                <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 py-3">
+                <span className="text-slate-500">Shift deposit mix</span>
+                <div className="flex flex-wrap gap-1.5">
                   {reconciliationStats.depositTypes.map((dt) => (
-                    <Badge key={dt.type} variant="info">
+                    <span key={dt.type} className="rounded-full border border-blue-100 bg-blue-50 px-2.5 py-1 text-[10px] font-semibold text-blue-800">
                       {dt.type}: ₱{formatCurrency(dt.amount)}
-                    </Badge>
+                    </span>
                   ))}
                 </div>
               </div>
             )}
           </div>
         </div>
+      </section>
+
+
+  {/* STATION PERFORMANCE + RECONCILIATION ALERTS */}
+  <section className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+    {/* STATION PERFORMANCE */}
+    <div className="rounded-2xl border border-[#E3EAF4] bg-white p-5 shadow-sm sm:p-6">
+      <div className="mb-5 flex items-center gap-3">
+        <span className="rounded-xl bg-emerald-50 p-2.5 text-emerald-700">
+          <TrendingUp className="h-[18px] w-[18px]" />
+        </span>
+        <div>
+          <h2 className="text-[15px] font-bold text-[#172554]">
+            Station Performance
+          </h2>
+          <p className="mt-0.5 text-[11px] text-slate-500">
+            {selectedStation === 'All Stations'
+              ? 'Station ranking based on uploaded DSR tender totals'
+              : 'Individual station DSR performance'}
+          </p>
+        </div>
       </div>
 
-      {/* Row 4: Collection Purposes & Active Stations across all 5 registries */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-card space-y-4">
-          <div>
-            <h3 className="text-sm font-extrabold text-slate-900">Collections by Purpose</h3>
-            <p className="text-[11px] text-slate-500">Distribution across collection categories</p>
-          </div>
-          {purposeBreakdown.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-400">No collection data yet</div>
-          ) : (
-            <div className="space-y-3">
-              {purposeBreakdown.map((p) => (
-                <div key={p.label} className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-slate-700">{p.label}</span>
-                    <span className="font-mono font-bold text-slate-900">
-                      ₱{formatCurrency(p.amount)}
-                    </span>
-                  </div>
-                  <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
-                    <div
-                      style={{ width: `${p.widthPct}%` }}
-                      className="h-full rounded-full bg-[#0E4DA4] transition-all duration-500"
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+      {stationPerformance.length === 0 ? (
+        <div className="py-12 text-center text-xs text-slate-400">
+          No uploaded DSR records available
         </div>
+      ) : (
+        <div className="divide-y divide-slate-100">
+          {stationPerformance.map((st, index) => {
+            const maxSales = Math.max(
+              1,
+              ...stationPerformance.map((s) => s.totalSales)
+            );
 
-        <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-card space-y-4">
+            return (
+              <div key={st.station} className="space-y-3 py-4 first:pt-1">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#E6EEFF] text-[11px] font-extrabold text-[#174EA6]">
+                      {selectedStation === 'All Stations' ? index + 1 : '•'}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-bold text-[#172554]">
+                        {formatStationOption(st.station)}
+                      </div>
+                      <div className="text-[10px] text-slate-400">
+                        {st.reportCount} DSR reports
+                      </div>
+                    </div>
+                  </div>
+                  <span className="shrink-0 text-xs font-extrabold tabular-nums text-[#174EA6]">
+                    ₱{formatCurrency(st.totalSales)}
+                  </span>
+                </div>
+
+                <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    style={{
+                      width: `${(st.totalSales / maxSales) * 100}%`,
+                    }}
+                    className="h-full rounded-full bg-gradient-to-r from-[#174EA6] to-[#00A7C7]"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#F8FAFE] px-3 py-2.5 text-[10px] sm:grid-cols-3">
+                  <span className="text-slate-500">
+                    Cash <b className="text-slate-700">₱{formatCurrency(st.cash)}</b>
+                  </span>
+                  <span className="text-slate-500">
+                    Cashless <b className="text-slate-700">₱{formatCurrency(st.cashless)}</b>
+                  </span>
+                  <span className="text-slate-500">
+                    Variance{' '}
+                    <b className={Math.abs(st.variance) > 0.01 ? 'text-red-600' : 'text-emerald-600'}>
+                      ₱{formatCurrency(st.variance)}
+                    </b>
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+
+    {/* RECONCILIATION ALERTS */}
+    <div className="rounded-2xl border border-[#E3EAF4] bg-white p-5 shadow-sm sm:p-6">
+      <div className="mb-5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span className="rounded-xl bg-amber-50 p-2.5 text-amber-700">
+            <CircleAlert className="h-[18px] w-[18px]" />
+          </span>
           <div>
-            <h3 className="text-sm font-extrabold text-slate-900">Active Stations Summary</h3>
-            <p className="text-[11px] text-slate-500">
-              Breakdown across DSR Cash/Cashless, Deposits, Pickups, VDS & Collections
+            <h2 className="text-[15px] font-bold text-[#172554]">
+              Reconciliation Alerts
+            </h2>
+            <p className="mt-0.5 text-[11px] text-slate-500">
+              DSR variances and reconciling items
             </p>
           </div>
-          {topStations.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-400">No station activity yet</div>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {topStations.map((st) => (
-                <div key={st.station} className="py-3 space-y-1.5 text-xs">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <Badge variant="default">{st.station}</Badge>
-                      <span className="font-semibold text-slate-700 truncate">
-                        {formatStationOption(st.station)}
-                      </span>
-                    </div>
-                    <span className="font-mono font-extrabold text-[#0E4DA4] shrink-0 ml-2">
-                      DSR Cash: ₱{formatCurrency(st.dsrCash)}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 font-mono">
-                    <span>Cashless: ₱{formatCurrency(st.dsrCashless)}</span>
-                    <span>•</span>
-                    <span>Dep: ₱{formatCurrency(st.deposits)}</span>
-                    <span>•</span>
-                    <span>BPK: ₱{formatCurrency(st.pickups)}</span>
-                    <span>•</span>
-                    <span>VDS: ₱{formatCurrency(st.vds)}</span>
-                    <span>•</span>
-                    <span>Col: ₱{formatCurrency(st.collections)}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
+        <span className="rounded-full bg-amber-50 px-3 py-1 text-[10px] font-bold text-amber-700">
+          {reconciliationAlerts.length} Items
+        </span>
       </div>
+
+      {reconciliationAlerts.length === 0 ? (
+        <div className="flex min-h-40 flex-col items-center justify-center text-center">
+          <CheckCircle2 className="mb-2 h-8 w-8 text-emerald-500" />
+          <div className="text-sm font-bold text-[#172554]">
+            No DSR alerts
+          </div>
+          <div className="mt-1 text-[11px] text-slate-400">
+            No recorded DSR variances or reconciling items.
+          </div>
+        </div>
+      ) : (
+        <div className="max-h-[390px] divide-y divide-slate-100 overflow-y-auto">
+          {reconciliationAlerts.slice(0, 10).map((alert, index) => (
+            <div key={`${alert.station}-${alert.date}-${alert.title}-${index}`} className="flex items-start gap-3 py-3">
+              <span className={`mt-0.5 rounded-lg p-2 ${
+                alert.severity === 'Critical'
+                  ? 'bg-red-50 text-red-600'
+                  : 'bg-amber-50 text-amber-600'
+              }`}>
+                <CircleAlert className="h-4 w-4" />
+              </span>
+
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold text-[#172554]">
+                    {alert.title}
+                  </span>
+                  <Badge variant={alert.severity === 'Critical' ? 'danger' : 'warning'}>
+                    {alert.severity}
+                  </Badge>
+                </div>
+                <div className="mt-1 text-[11px] text-slate-500">
+                  {formatStationOption(alert.station)} · {alert.date}
+                </div>
+                <div className="mt-1 text-[11px] text-slate-500">
+                  {alert.detail}
+                </div>
+                <div className="mt-1 text-xs font-bold tabular-nums text-[#172554]">
+                  ₱{formatCurrency(alert.amount)}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  </section>
+
     </div>
   );
 };
