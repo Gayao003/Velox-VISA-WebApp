@@ -8,6 +8,7 @@ import { DataCacheProvider } from '../../context/DataCacheContext';
 
 export interface VisaOutletContext {
   selectedStation: string;
+  setSelectedStation: (station: string) => void;
   lovs: MasterLovConfig;
 }
 
@@ -51,7 +52,7 @@ export const AppLayout: React.FC = () => {
           />
 
           <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-slate-50">
-            <Outlet context={{ selectedStation, lovs } satisfies VisaOutletContext} />
+            <Outlet context={{ selectedStation, setSelectedStation, lovs } satisfies VisaOutletContext}/>
           </main>
         </div>
       </div>
