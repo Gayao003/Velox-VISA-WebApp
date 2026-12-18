@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
@@ -23,27 +24,35 @@ export const AppLayout: React.FC = () => {
 
   return (
     <DataCacheProvider>
-      <div className="flex h-screen w-screen overflow-hidden bg-slate-50 text-slate-900 font-sans">
-        {/* Desktop Sidebar */}
-        <div className="hidden lg:flex">
-          <Sidebar />
-        </div>
+      <div className="flex h-screen w-screen overflow-hidden bg-[#082B55] font-sans text-slate-900">
 
-        {/* Mobile Sidebar Overlay */}
+        {/* DESKTOP SIDEBAR */}
+        <aside className="hidden shrink-0 lg:flex">
+          <Sidebar />
+        </aside>
+
+        {/* MOBILE SIDEBAR OVERLAY */}
         {mobileSidebarOpen && (
           <div className="fixed inset-0 z-50 flex lg:hidden">
-            <div
-              className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs"
+            <button
+              type="button"
+              aria-label="Close navigation menu"
+              className="fixed inset-0 bg-[#061A33]/70 backdrop-blur-sm"
               onClick={() => setMobileSidebarOpen(false)}
             />
-            <div className="relative z-10 flex">
-              <Sidebar onCloseMobile={() => setMobileSidebarOpen(false)} />
+
+            <div className="relative z-10 flex h-full shadow-2xl">
+              <Sidebar
+                onCloseMobile={() => setMobileSidebarOpen(false)}
+              />
             </div>
           </div>
         )}
 
-        {/* Main Content Area */}
-        <div className="flex-1 flex flex-col min-w-0 overflow-hidden transition-all duration-300">
+        {/* MAIN CONTENT AREA */}
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#F1F5FB]">
+
+          {/* TOP HEADER */}
           <Header
             onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
             selectedStation={selectedStation}
@@ -51,9 +60,17 @@ export const AppLayout: React.FC = () => {
             stations={lovs.stations}
           />
 
-          <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-slate-50">
-            <Outlet context={{ selectedStation, setSelectedStation, lovs } satisfies VisaOutletContext}/>
+          {/* PAGE CONTENT */}
+          <main className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto bg-[#F1F5FB] p-4 sm:p-5 lg:p-5">
+            <Outlet
+              context={{
+                selectedStation,
+                setSelectedStation,
+                lovs,
+              } satisfies VisaOutletContext}
+            />
           </main>
+
         </div>
       </div>
     </DataCacheProvider>

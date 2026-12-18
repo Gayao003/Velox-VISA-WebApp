@@ -25,7 +25,7 @@ import { Badge } from '../core/ui/badge';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import StationMap from './StationMap';
 
-const DONUT_COLORS = ['#0E4DA4', '#0EA5E9', '#00C49A', '#1E293B', '#6366F1', '#64748B'];
+const DONUT_COLORS = ['#073F78', '#0A4B7F', '#17D5D2', '#052F60', '#58B8CA', '#64748B'];
 
 const sumDsrCashless = (r: {
   debit: number;
@@ -233,10 +233,10 @@ export const DashboardView: React.FC = () => {
     });
 
     const channels = [
-      { label: 'GCash', amount: gcash, color: 'bg-sky-500' },
+      { label: 'GCash', amount: gcash, color: 'bg-[#0A4B7F]' },
       { label: 'PayMaya', amount: paymaya, color: 'bg-emerald-500' },
-      { label: 'Credit Card', amount: credit, color: 'bg-[#0E4DA4]' },
-      { label: 'Debit Card', amount: debit, color: 'bg-indigo-500' },
+      { label: 'Credit Card', amount: credit, color: 'bg-[#17D5D2]' },
+      { label: 'Debit Card', amount: debit, color: 'bg-slate-400' },
     ].sort((a, b) => b.amount - a.amount);
 
     const maxChan = Math.max(1, ...channels.map((c) => c.amount));
@@ -484,76 +484,80 @@ export const DashboardView: React.FC = () => {
 
 
   return (
-    <div className="min-h-full w-full space-y-5 bg-[#F4F7FC] px-2 py-3 text-[#18243A] sm:px-3 sm:py-4 animate-in fade-in duration-300">
+    <div className="min-h-full w-full space-y-5 bg-[#F4F8FC] px-2 py-3 text-[#18243A] sm:px-3 sm:py-4 animate-in fade-in duration-300">
       {/* PAGE INTRO */}
-      <section className="relative overflow-hidden rounded-[26px] bg-gradient-to-br from-[#101B4D] via-[#153A78] to-[#1760A8] p-6 text-white shadow-lg shadow-blue-950/10 sm:p-8">
-        <div className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full border-[38px] border-white/5" />
-        <div className="pointer-events-none absolute -bottom-28 right-32 h-64 w-64 rounded-full bg-[#00C987]/10 blur-2xl" />
-        <div className="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+      <section className="relative isolate overflow-hidden rounded-[24px] p-5 text-white shadow-lg shadow-[#031D43]/20 sm:p-6 lg:p-7"
+        style={{
+          background: 'linear-gradient(180deg, #073F78 0%, #052F60 54%, #031D43 100%)',
+        }}>
+        {/* Decorative TRACE wave accents */}
+        <div className="pointer-events-none absolute -right-16 -top-28 h-72 w-72 rounded-full border-[34px] border-white/[0.045]" />
+        <div className="pointer-events-none absolute -bottom-28 right-28 h-64 w-[430px] rotate-[-10deg] rounded-[50%] border-t-[7px] border-[#17D5D2]/80" />
+        <div className="pointer-events-none absolute -bottom-36 right-[-35px] h-64 w-[470px] rotate-[-10deg] rounded-[50%] border-t-[6px] border-[#0A4B7F]/80" />
+        <div className="pointer-events-none absolute -bottom-40 right-[22%] h-56 w-[390px] rotate-[-10deg] rounded-[50%] border-t-[3px] border-[#B8F4F2]/35" />
+
+        <div className="relative flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
           <div className="max-w-2xl">
-            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-blue-100">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#00D49A] shadow-[0_0_0_4px_rgba(0,212,154,0.14)]" />
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-[#B8F4F2]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#17D5D2] shadow-[0_0_0_4px_rgba(23,213,210,0.16)]" />
               TRACE · Operations overview
             </div>
-            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Station Operations</h1>
-            <p className="mt-2 max-w-xl text-sm leading-6 text-blue-100/80">
+            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl lg:text-[32px]">
+              Station Operations
+            </h1>
+            <p className="mt-2 max-w-xl text-sm leading-6 text-[#DCECF8]/85">
               A consolidated view of deposits, collections, bank pickups, VDS and DSR cash.
               Monitor daily activity and identify items that need attention.
             </p>
           </div>
-          <div className="flex items-center justify-end">
-            
-            <div className="flex flex-col gap-3">
 
-              {/* SELECTED STATION BOX */}
-              <div className="rounded-xl border border-white/15 bg-white/10 px-4 py-3">
-                <div className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-wider text-blue-100/75">
-                  <Building2 className="h-3.5 w-3.5" />
-                  Selected Station
-                </div>
-
-                <div className="mt-1 text-base font-bold text-white">
-                  {selectedStation === 'All Stations'
-                    ? 'All Stations'
-                    : formatStationOption(selectedStation)}
-                </div>
+          <div className="relative flex w-full flex-col gap-2.5 lg:w-[330px] lg:shrink-0">
+            {/* SELECTED STATION */}
+            <div className="rounded-xl border border-white/70 bg-white/90 px-3 py-2 shadow-md shadow-[#073F78]/10">
+              <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
+                <span className="rounded-lg bg-[#EAF4FA] p-1.5 text-[#0A4B7F]">
+                  <Building2 className="h-4 w-4" />
+                </span>
+                Selected Station
               </div>
+              <div className="mt-1 pl-9 text-sm font-extrabold text-[#052F60] sm:text-sm">
+                {selectedStation === 'All Stations'
+                  ? 'All Stations'
+                  : formatStationOption(selectedStation)}
+              </div>
+            </div>
 
-              {/* DATE BOX */}
-              <div className="rounded-xl border border-white/15 bg-white/10 px-4 py-3">
-                <div className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-wider text-blue-100/75">
-                  <CalendarDays className="h-3.5 w-3.5" />
-                  Date
-                </div>
-
-                <div className="mt-1 text-base font-bold text-white">
-                  {new Intl.DateTimeFormat('en-PH', {
-                    timeZone: 'Asia/Manila',
-                    weekday: 'long',
-                    month: 'long',
-                    day: 'numeric',
-                    year: 'numeric',
-                  }).format(new Date())}
-                </div>
+            {/* TODAY */}
+            <div className="rounded-xl border border-white/70 bg-white/90 px-3 py-2 shadow-md shadow-[#073F78]/10">
+              <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
+                <span className="rounded-lg bg-[#EAF2FA] p-1.5 text-[#0A4B7F]">
+                  <CalendarDays className="h-4 w-4" />
+                </span>
+                Today
+              </div>
+              <div className="mt-1 pl-9 text-sm font-extrabold text-[#052F60] sm:text-sm">
+                {new Intl.DateTimeFormat('en-PH', {
+                  timeZone: 'Asia/Manila',
+                  weekday: 'long',
+                  month: 'long',
+                  day: 'numeric',
+                  year: 'numeric',
+                }).format(new Date())}
               </div>
             </div>
           </div>
         </div>
       </section>
-      
-      {/* TRACE STATION MAP */}
-      <StationMap />
-
 
       {/* PRIMARY METRICS */}
-      <section className="grid grid-cols-5 gap-3">
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {[
           {
             label: 'Shift Deposits',
             amount: stats.totalDeposits,
             detail: `${stats.depositCount} slips recorded`,
             icon: Landmark,
-            tint: 'bg-blue-50 text-[#174EA6]',
+            tint: 'bg-[#F0E9FA] text-[#7652A5]',
             route: '/shift-deposits',
           },
           {
@@ -561,7 +565,7 @@ export const DashboardView: React.FC = () => {
             amount: stats.totalCollections,
             detail: `${stats.collectionCount} collections`,
             icon: Wallet,
-            tint: 'bg-emerald-50 text-emerald-700',
+            tint: 'bg-[#E5F0FB] text-[#0A4B7F]',
             route: '/shift-collections',
           },
           {
@@ -569,7 +573,7 @@ export const DashboardView: React.FC = () => {
             amount: stats.pickupCountedTotal,
             detail: `${stats.pickupCount} pickups recorded`,
             icon: Truck,
-            tint: 'bg-sky-50 text-sky-700',
+            tint: 'bg-[#FFF5D6] text-[#A87508]',
             route: '/bank-pickups',
           },
           {
@@ -577,15 +581,16 @@ export const DashboardView: React.FC = () => {
             amount: stats.totalVds,
             detail: `${stats.vdsCount} VDS entries`,
             icon: Receipt,
-            tint: 'bg-indigo-50 text-indigo-700',
+            tint: 'bg-[#DFF5E9] text-[#16845B]',
             route: '/vds-registry',
           },
           {
             label: 'DSR Cash on Hand',
             amount: stats.totalDsrCashOnHand,
             detail: `${stats.dsrCount} shift reports`,
-            icon: Fuel,
-            tint: 'bg-cyan-50 text-cyan-700',
+            icon: Wallet,
+            tint: 'bg-[#FDE8E8] text-[#C34242]',
+
             route: '/dsr-fuel-sales',
           },
         ].map((item) => {
@@ -593,46 +598,54 @@ export const DashboardView: React.FC = () => {
           return (
             <button
               key={item.label}
+              type="button"
               onClick={() => navigate(item.route)}
-              className="group rounded-2xl border border-[#E3EAF4] bg-white p-3 lg:p-4 text-left shadow-sm shadow-slate-900/[0.025] transition duration-200 hover:-translate-y-1 hover:border-blue-200 hover:shadow-lg hover:shadow-blue-950/[0.06]"
+              className="group relative min-w-0 overflow-hidden rounded-2xl border border-[#DCE7F2] bg-white p-3.5 text-left shadow-sm shadow-slate-900/[0.035] transition duration-200 hover:-translate-y-0.5 hover:border-[#A8DCEB] hover:shadow-lg hover:shadow-[#073F78]/[0.08] lg:p-4"
             >
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-slate-500">{item.label}</span>
-                <span className={`rounded-xl p-2.5 ${item.tint}`}>
+              <div className="flex items-start justify-between gap-2">
+                <span className="pt-1 text-[10px] font-extrabold uppercase tracking-[0.09em] text-[#64748B]">
+                  {item.label}
+                </span>
+                <span className={`shrink-0 rounded-xl p-2.5 ${item.tint}`}>
                   <Icon className="h-[18px] w-[18px]" />
                 </span>
               </div>
-              <div className="mt-5 whitespace-nowrap text-[clamp(13px,1.4vw,21px)] font-extrabold tracking-tight text-[#172554]">
+              <div className="mt-3 whitespace-nowrap text-[clamp(14px,1.35vw,21px)] font-extrabold leading-tight tracking-tight tabular-nums text-[#052F60]">
                 ₱{formatCurrency(item.amount)}
               </div>
-              <div className="mt-2 flex items-center justify-between gap-2">
-                <span className="truncate text-[11px] text-slate-500">{item.detail}</span>
-                <ArrowUpRight className="h-4 w-4 shrink-0 text-slate-300 transition group-hover:text-[#174EA6]" />
+              <div className="mt-2 flex items-center justify-between gap-2 pb-1">
+                <span className="truncate text-[10px] font-medium text-slate-500 sm:text-[11px]">
+                  {item.detail}
+                </span>
+                <ArrowUpRight className="h-4 w-4 shrink-0 text-slate-300 transition group-hover:text-[#0A4B7F]" />
               </div>
             </button>
           );
         })}
       </section>
 
+      {/* TRACE STATION MAP */}
+      <StationMap />
+
       {/* DAILY TREND + COLLECTION MIX */}
       <section className="grid grid-cols-1 lg:grid-cols-[1.8fr_0.8fr] gap-4">
-        <div className="min-w-0 rounded-2xl border border-[#E3EAF4] bg-white p-4 shadow-sm">
+        <div className="min-w-0 rounded-2xl border border-[#DCE7F2] bg-white p-4 shadow-sm">
           <div className="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
             <div>
               <div className="flex items-center gap-2">
-                <span className="rounded-xl bg-blue-50 p-2.5 text-[#174EA6]">
+                <span className="rounded-xl bg-[#EAF4FA] p-2.5 text-[#0A4B7F]">
                   <ChartNoAxesCombined className="h-[18px] w-[18px]" />
                 </span>
                 <div>
-                  <h2 className="text-[15px] font-bold text-[#172554]">Daily Operations Trend</h2>
+                  <h2 className="text-[15px] font-bold text-[#052F60]">Daily Operations Trend</h2>
                   <p className="mt-0.5 text-[11px] text-slate-500">Activity across the last 7 recorded dates</p>
                 </div>
               </div>
             </div>
             <div className="flex flex-wrap gap-x-3 gap-y-2 text-[10px] font-semibold text-slate-500">
               {[
-                ['bg-sky-500', 'DSR Tender'],
-                ['bg-[#174EA6]', 'Deposits'],
+                ['bg-[#0A4B7F]', 'DSR Tender'],
+                ['bg-[#073F78]', 'Deposits'],
                 ['bg-amber-500', 'Pickups'],
                 ['bg-emerald-500', 'VDS'],
                 ['bg-slate-400', 'Collections'],
@@ -650,11 +663,11 @@ export const DashboardView: React.FC = () => {
               Add records to view daily trend charts
             </div>
           ) : (
-            <div className="flex h-60 items-end justify-around gap-2 rounded-xl bg-[#F8FAFE] px-3 pb-3 pt-6 sm:gap-4">
+            <div className="flex h-60 items-end justify-around gap-2 rounded-xl bg-[#F4F8FC] px-3 pb-3 pt-6 sm:gap-4">
               {dailyTrend.items.map((d) => {
                 const values = [
-                  { value: d.dsr, color: 'bg-sky-500' },
-                  { value: d.deposits, color: 'bg-[#174EA6]' },
+                  { value: d.dsr, color: 'bg-[#0A4B7F]' },
+                  { value: d.deposits, color: 'bg-[#17D5D2]' },
                   { value: d.pickups, color: 'bg-amber-500' },
                   { value: d.vds, color: 'bg-emerald-500' },
                   { value: d.collections, color: 'bg-slate-400' },
@@ -668,7 +681,7 @@ export const DashboardView: React.FC = () => {
                     className="group relative flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2"
                   >
                     {isHovered && (
-                      <div className="absolute bottom-[calc(100%-1.5rem)] z-20 mb-2 min-w-40 rounded-xl bg-[#101B4D] px-3 py-2.5 text-[10px] text-white shadow-xl">
+                      <div className="absolute bottom-[calc(100%-1.5rem)] z-20 mb-2 min-w-40 rounded-xl bg-[#073F78] px-3 py-2.5 text-[10px] text-white shadow-xl">
                         <div className="mb-1.5 font-bold text-emerald-300">{d.date}</div>
                         <div>DSR: ₱{formatCurrency(d.dsr)}</div>
                         <div>Deposits: ₱{formatCurrency(d.deposits)}</div>
@@ -697,13 +710,13 @@ export const DashboardView: React.FC = () => {
         </div>
 
 
-          <div className="min-w-0 rounded-2xl border border-[#E3EAF4] bg-white p-4 shadow-sm">
+          <div className="min-w-0 rounded-2xl border border-[#DCE7F2] bg-white p-4 shadow-sm">
             <div className="flex items-center gap-2">
               <span className="rounded-xl bg-emerald-50 p-2.5 text-emerald-700">
                 <CheckCircle2 className="h-[18px] w-[18px]" />
               </span>
               <div>
-                <h2 className="text-[15px] font-bold text-[#172554]">
+                <h2 className="text-[15px] font-bold text-[#052F60]">
                   DSR Summary
                 </h2>
                 <p className="mt-0.5 text-[11px] text-slate-500">
@@ -748,7 +761,7 @@ export const DashboardView: React.FC = () => {
                 </svg>
 
                 <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                  <span className="text-2xl font-extrabold tracking-tight text-[#172554]">
+                  <span className="text-2xl font-extrabold tracking-tight text-[#052F60]">
                     {dsrReconciliationBreakdown.matchedPct.toFixed(1)}%
                   </span>
                   <span className="mt-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-400">
@@ -768,7 +781,7 @@ export const DashboardView: React.FC = () => {
                     <span className="text-[10px] font-medium leading-tight text-slate-500">
                       {item.label}
                     </span>
-                    <span className="text-base font-extrabold tabular-nums text-[#172554]">
+                    <span className="text-base font-extrabold tabular-nums text-[#052F60]">
                       {item.count}
                     </span>
                   </div>
@@ -781,26 +794,26 @@ export const DashboardView: React.FC = () => {
 
       {/* RECONCILIATION PANELS */}
       <section className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-        <div className="rounded-2xl border border-[#E3EAF4] bg-white p-5 shadow-sm sm:p-6">
+        <div className="rounded-2xl border border-[#DCE7F2] bg-white p-5 shadow-sm sm:p-6">
           <div className="mb-5 flex items-start justify-between gap-3">
             <div className="flex items-center gap-3">
-              <span className="rounded-xl bg-blue-50 p-2.5 text-[#174EA6]">
+              <span className="rounded-xl bg-[#EAF4FA] p-2.5 text-[#0A4B7F]">
                 <ClipboardList className="h-[18px] w-[18px]" />
               </span>
               <div>
-                <h2 className="text-[15px] font-bold text-[#172554]">DSR Cashless &amp; Variance</h2>
+                <h2 className="text-[15px] font-bold text-[#052F60]">DSR Cashless &amp; Variance</h2>
                 <p className="mt-0.5 text-[11px] text-slate-500">Tender channels and reconciling items</p>
               </div>
             </div>
-            <button onClick={() => navigate('/dsr-fuel-sales')} className="shrink-0 text-[11px] font-bold text-[#174EA6] hover:text-emerald-600">
+            <button onClick={() => navigate('/dsr-fuel-sales')} className="shrink-0 text-[11px] font-bold text-[#0A4B7F] hover:text-[#0A4B7F]">
               View DSR <ArrowRight className="ml-1 inline h-3.5 w-3.5" />
             </button>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-4">
-              <div className="text-[10px] font-bold uppercase tracking-wide text-blue-800">Cash to be Accounted</div>
-              <div className="mt-2 text-lg font-extrabold text-[#172554]">₱{formatCurrency(stats.totalDsrCashToAccount)}</div>
+            <div className="rounded-xl border border-[#C8E2F1] bg-[#EAF4FA]/70 p-4">
+              <div className="text-[10px] font-bold uppercase tracking-wide text-[#0A4B7F]">Cash to be Accounted</div>
+              <div className="mt-2 text-lg font-extrabold text-[#052F60]">₱{formatCurrency(stats.totalDsrCashToAccount)}</div>
             </div>
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
               <div className="text-[10px] font-bold uppercase tracking-wide text-slate-600">Net Variance · {dsrBreakdown.reconcilingCount} items</div>
@@ -815,7 +828,7 @@ export const DashboardView: React.FC = () => {
               <div key={ch.label}>
                 <div className="mb-1.5 flex items-center justify-between text-xs">
                   <span className="font-medium text-slate-600">{ch.label}</span>
-                  <span className="font-bold tabular-nums text-[#172554]">₱{formatCurrency(ch.amount)}</span>
+                  <span className="font-bold tabular-nums text-[#052F60]">₱{formatCurrency(ch.amount)}</span>
                 </div>
                 <div className="h-2 overflow-hidden rounded-full bg-slate-100">
                   <div style={{ width: `${ch.widthPct}%` }} className={`h-full rounded-full ${ch.color}`} />
@@ -823,24 +836,24 @@ export const DashboardView: React.FC = () => {
               </div>
             ))}
           </div>
-          <div className="mt-5 flex items-center justify-between rounded-xl bg-[#F7FAFE] px-4 py-3 text-xs">
+          <div className="mt-5 flex items-center justify-between rounded-xl bg-[#F4F8FC] px-4 py-3 text-xs">
             <span className="font-medium text-slate-500">Total cashless</span>
-            <span className="font-extrabold text-[#174EA6]">₱{formatCurrency(dsrBreakdown.totalCashless)}</span>
+            <span className="font-extrabold text-[#0A4B7F]">₱{formatCurrency(dsrBreakdown.totalCashless)}</span>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[#E3EAF4] bg-white p-5 shadow-sm sm:p-6">
+        <div className="rounded-2xl border border-[#DCE7F2] bg-white p-5 shadow-sm sm:p-6">
           <div className="mb-5 flex items-start justify-between gap-3">
             <div className="flex items-center gap-3">
-              <span className="rounded-xl bg-indigo-50 p-2.5 text-indigo-700">
+              <span className="rounded-xl bg-[#EAF2FA] p-2.5 text-[#0A4B7F]">
                 <Landmark className="h-[18px] w-[18px]" />
               </span>
               <div>
-                <h2 className="text-[15px] font-bold text-[#172554]">Deposit, Pickup &amp; VDS Reconciliation</h2>
+                <h2 className="text-[15px] font-bold text-[#052F60]">Deposit, Pickup &amp; VDS Reconciliation</h2>
                 <p className="mt-0.5 text-[11px] text-slate-500">Cross-check deposits, bank pickups and VDS</p>
               </div>
             </div>
-            <button onClick={() => navigate('/bank-pickups')} className="shrink-0 text-[11px] font-bold text-[#174EA6] hover:text-emerald-600">
+            <button onClick={() => navigate('/bank-pickups')} className="shrink-0 text-[11px] font-bold text-[#0A4B7F] hover:text-[#0A4B7F]">
               View Pickups <ArrowRight className="ml-1 inline h-3.5 w-3.5" />
             </button>
           </div>
@@ -865,7 +878,7 @@ export const DashboardView: React.FC = () => {
           <div className="mt-4 divide-y divide-slate-100 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2 py-3">
               <span className="text-slate-500">Pickup slip vs. counted</span>
-              <span className="font-bold tabular-nums text-[#172554]">
+              <span className="font-bold tabular-nums text-[#052F60]">
                 ₱{formatCurrency(stats.pickupSlipTotal)} / ₱{formatCurrency(stats.pickupCountedTotal)}
                 <span className={reconciliationStats.pickupVariance === 0 ? 'ml-1 text-emerald-600' : 'ml-1 text-amber-600'}>
                   (Var: ₱{formatCurrency(reconciliationStats.pickupVariance)})
@@ -874,7 +887,7 @@ export const DashboardView: React.FC = () => {
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 py-3">
               <span className="text-slate-500">VDS vs. shift deposits</span>
-              <span className="font-bold tabular-nums text-[#172554]">
+              <span className="font-bold tabular-nums text-[#052F60]">
                 {reconciliationStats.vdsCoveragePct.toFixed(1)}% matched
                 <span className="ml-1 font-medium text-slate-500">(Δ ₱{formatCurrency(reconciliationStats.vdsVsDepositDiff)})</span>
               </span>
@@ -888,7 +901,7 @@ export const DashboardView: React.FC = () => {
                 <span className="text-slate-500">Shift deposit mix</span>
                 <div className="flex flex-wrap gap-1.5">
                   {reconciliationStats.depositTypes.map((dt) => (
-                    <span key={dt.type} className="rounded-full border border-blue-100 bg-blue-50 px-2.5 py-1 text-[10px] font-semibold text-blue-800">
+                    <span key={dt.type} className="rounded-full border border-[#C8E2F1] bg-[#EAF4FA] px-2.5 py-1 text-[10px] font-semibold text-[#0A4B7F]">
                       {dt.type}: ₱{formatCurrency(dt.amount)}
                     </span>
                   ))}
@@ -903,13 +916,13 @@ export const DashboardView: React.FC = () => {
   {/* STATION PERFORMANCE + RECONCILIATION ALERTS */}
   <section className="grid grid-cols-1 gap-5 xl:grid-cols-2">
     {/* STATION PERFORMANCE */}
-    <div className="rounded-2xl border border-[#E3EAF4] bg-white p-5 shadow-sm sm:p-6">
+    <div className="rounded-2xl border border-[#DCE7F2] bg-white p-5 shadow-sm sm:p-6">
       <div className="mb-5 flex items-center gap-3">
         <span className="rounded-xl bg-emerald-50 p-2.5 text-emerald-700">
           <TrendingUp className="h-[18px] w-[18px]" />
         </span>
         <div>
-          <h2 className="text-[15px] font-bold text-[#172554]">
+          <h2 className="text-[15px] font-bold text-[#052F60]">
             Station Performance
           </h2>
           <p className="mt-0.5 text-[11px] text-slate-500">
@@ -936,11 +949,11 @@ export const DashboardView: React.FC = () => {
               <div key={st.station} className="space-y-3 py-4 first:pt-1">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#E6EEFF] text-[11px] font-extrabold text-[#174EA6]">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#EAF2FA] text-[11px] font-extrabold text-[#0A4B7F]">
                       {selectedStation === 'All Stations' ? index + 1 : '•'}
                     </span>
                     <div className="min-w-0">
-                      <div className="truncate text-xs font-bold text-[#172554]">
+                      <div className="truncate text-xs font-bold text-[#052F60]">
                         {formatStationOption(st.station)}
                       </div>
                       <div className="text-[10px] text-slate-400">
@@ -948,7 +961,7 @@ export const DashboardView: React.FC = () => {
                       </div>
                     </div>
                   </div>
-                  <span className="shrink-0 text-xs font-extrabold tabular-nums text-[#174EA6]">
+                  <span className="shrink-0 text-xs font-extrabold tabular-nums text-[#0A4B7F]">
                     ₱{formatCurrency(st.totalSales)}
                   </span>
                 </div>
@@ -958,11 +971,11 @@ export const DashboardView: React.FC = () => {
                     style={{
                       width: `${(st.totalSales / maxSales) * 100}%`,
                     }}
-                    className="h-full rounded-full bg-gradient-to-r from-[#174EA6] to-[#00A7C7]"
+                    className="h-full rounded-full bg-gradient-to-r from-[#0A4B7F] to-[#17D5D2]"
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#F8FAFE] px-3 py-2.5 text-[10px] sm:grid-cols-3">
+                <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#F4F8FC] px-3 py-2.5 text-[10px] sm:grid-cols-3">
                   <span className="text-slate-500">
                     Cash <b className="text-slate-700">₱{formatCurrency(st.cash)}</b>
                   </span>
@@ -984,14 +997,14 @@ export const DashboardView: React.FC = () => {
     </div>
 
     {/* RECONCILIATION ALERTS */}
-    <div className="rounded-2xl border border-[#E3EAF4] bg-white p-5 shadow-sm sm:p-6">
+    <div className="rounded-2xl border border-[#DCE7F2] bg-white p-5 shadow-sm sm:p-6">
       <div className="mb-5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <span className="rounded-xl bg-amber-50 p-2.5 text-amber-700">
             <CircleAlert className="h-[18px] w-[18px]" />
           </span>
           <div>
-            <h2 className="text-[15px] font-bold text-[#172554]">
+            <h2 className="text-[15px] font-bold text-[#052F60]">
               Reconciliation Alerts
             </h2>
             <p className="mt-0.5 text-[11px] text-slate-500">
@@ -1007,7 +1020,7 @@ export const DashboardView: React.FC = () => {
       {reconciliationAlerts.length === 0 ? (
         <div className="flex min-h-40 flex-col items-center justify-center text-center">
           <CheckCircle2 className="mb-2 h-8 w-8 text-emerald-500" />
-          <div className="text-sm font-bold text-[#172554]">
+          <div className="text-sm font-bold text-[#052F60]">
             No DSR alerts
           </div>
           <div className="mt-1 text-[11px] text-slate-400">
@@ -1028,7 +1041,7 @@ export const DashboardView: React.FC = () => {
 
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-bold text-[#172554]">
+                  <span className="text-xs font-bold text-[#052F60]">
                     {alert.title}
                   </span>
                   <Badge variant={alert.severity === 'Critical' ? 'danger' : 'warning'}>
@@ -1041,7 +1054,7 @@ export const DashboardView: React.FC = () => {
                 <div className="mt-1 text-[11px] text-slate-500">
                   {alert.detail}
                 </div>
-                <div className="mt-1 text-xs font-bold tabular-nums text-[#172554]">
+                <div className="mt-1 text-xs font-bold tabular-nums text-[#052F60]">
                   ₱{formatCurrency(alert.amount)}
                 </div>
               </div>
