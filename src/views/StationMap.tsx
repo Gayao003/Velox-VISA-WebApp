@@ -4,8 +4,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   MapContainer,
   TileLayer,
-  Marker,
-  Popup,
   useMap,
 } from 'react-leaflet';
 import L from 'leaflet';
@@ -139,9 +137,9 @@ const clusterStyles: Record<
   ClusterId,
   { label: string; color: string; soft: string }
 > = {
-  'cluster-1': { label: 'Cluster 1', color: '#6D28D9', soft: '#F3E8FF' },
-  'cluster-2': { label: 'Cluster 2', color: '#059669', soft: '#D1FAE5' },
-  'cluster-3': { label: 'Cluster 3', color: '#C2185B', soft: '#FCE4EC' },
+  'cluster-1': { label: 'Cluster 1', color: '#7C3AED', soft: '#EDE9FE' },
+  'cluster-2': { label: 'Cluster 2', color: '#16A34A', soft: '#DCFCE7' },
+  'cluster-3': { label: 'Cluster 3', color: '#E11D48', soft: '#FFE4E6' },
   'cluster-4': { label: 'Cluster 4', color: '#757575', soft: '#EEEEEE' },
   'cluster-5': { label: 'Cluster 5', color: '#0288D1', soft: '#E1F5FE' },
   'cluster-6': { label: 'Cluster 6', color: '#E65100', soft: '#FBE9E7' },
@@ -326,7 +324,7 @@ const handleStationSelect = (station: Station): void => {
 
   const mappedCount = STATIONS.filter((station) => station.lat != null && station.lng != null).length;
   const map = (
-    <div className="relative h-full min-h-[320px] overflow-hidden rounded-xl bg-slate-100">
+    <div className="relative h-full min-h-[320px] overflow-hidden rounded-xl bg-[#EAF2F8]">
       <MapContents
   stations={filteredStations}
   onSelect={handleStationSelect}
@@ -334,9 +332,9 @@ const handleStationSelect = (station: Station): void => {
   selectedStation={selectedStation}
 />
       {mappedCount === 0 && (
-        <div className="absolute inset-x-4 bottom-4 z-[500] rounded-xl border border-white/80 bg-white/95 p-3 shadow-lg backdrop-blur">
+        <div className="absolute inset-x-4 bottom-4 z-[500] rounded-xl border border-[#DCE7F0] bg-white/95 p-3 shadow-lg backdrop-blur">
           <div className="flex items-start gap-2">
-            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-violet-700" />
+            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#0A4B7F]" />
             <div>
               <p className="text-xs font-bold text-slate-800">Station directory loaded</p>
               <p className="mt-0.5 text-[11px] leading-4 text-slate-500">
@@ -350,24 +348,24 @@ const handleStationSelect = (station: Station): void => {
   );
 
   return (
-    <>
-      <section className="rounded-2xl border border-[#E3EAF4] bg-white p-4 shadow-sm sm:p-5">
+    <div className="min-h-full w-full bg-[#F4F8FC] px-2 py-3 font-sans text-[#173044] sm:px-3 sm:py-4">
+      <section className="rounded-xl border border-[#DCE7F0] bg-white p-4 shadow-sm shadow-slate-900/[0.025] sm:p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="rounded-xl bg-blue-50 p-2.5 text-[#17105f]">
+            <span className="rounded-xl bg-[#E5F8F7] p-2.5 text-[#0A4B7F]">
               <MapPin className="h-[18px] w-[18px]" />
             </span>
             <div>
-              <h2 className="text-[15px] font-bold text-[#172554]">Velox Stations Map</h2>
+              <h2 className="text-[15px] font-bold text-[#073F78]">Velox Stations Map</h2>
               <p className="mt-0.5 text-[11px] text-slate-500">Station locations and cluster directory</p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => setFullscreen(true)}
-            className="inline-flex items-center gap-2 rounded-lg border bg-blue-100 bg-blue-50 px-3 py-2 text-xs font-bold text-[#60A5FA] transition hover:bg-blue-200"
+            className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#C9DDED] bg-white px-3 py-2 text-xs font-bold text-[#0A4B7F] transition hover:bg-[#EEF6FC]"
           >
-            <Maximize2 className="h-3.5 w-3.5 text-bg-blue-200" />
+            <Maximize2 className="h-3.5 w-3.5 text-[#0A4B7F]" />
             View Larger Map
           </button>
         </div>
@@ -375,13 +373,13 @@ const handleStationSelect = (station: Station): void => {
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1.8fr)_minmax(260px,0.8fr)]">
           <div className="h-[420px]">{map}</div>
 
-          <aside className="min-w-0 rounded-xl border border-slate-100 bg-slate-50/70 p-3">
+          <aside className="min-w-0 rounded-xl border border-[#DCE7F0] bg-[#F7FAFD] p-3">
             <div className="mb-3 flex items-center justify-between gap-1">
-              <h3 className="text-xs font-bold text-slate-800">Station Clusters</h3>
+              <h3 className="text-xs font-bold text-[#073F78]">Station Clusters</h3>
               <span className="text-[10px] font-semibold text-slate-400">{STATIONS.length} stations</span>
             </div>
 
-            <label className="mb-3 flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
+            <label className="mb-3 flex h-9 items-center gap-2 rounded-lg border border-[#D5E3EF] bg-white px-3 py-2 focus-within:border-[#0A4B7F] focus-within:ring-2 focus-within:ring-[#17D5D2]/20">
               <Search className="h-3.5 w-3.5 text-slate-400" />
               <input
                 value={query}
@@ -395,7 +393,7 @@ const handleStationSelect = (station: Station): void => {
               <button
                 type="button"
                 onClick={() => setSelectedCluster('all')}
-                className={`rounded-md px-2 py-2 text-[10px] font-bold leading-tight whitespace-nowrap ${selectedCluster === 'all' ? 'bg-[#321078] text-white' : 'bg-white text-slate-600'}`}
+                className={`rounded-md border px-2 py-2 text-[10px] font-bold leading-tight whitespace-nowrap transition ${selectedCluster === 'all' ? 'border-[#073F78] bg-[#073F78] text-white' : 'border-[#DCE7F0] bg-white text-slate-600 hover:bg-[#EEF6FC]'}`}
               >
                 All
               </button>
@@ -451,7 +449,7 @@ const handleStationSelect = (station: Station): void => {
                 key={station.id}
                 type="button"
                 onClick={() => handleStationSelect(station)}
-                className="flex w-full min-w-0 items-center justify-between gap-2 rounded-lg bg-white px-3 py-2.5 text-left transition hover:bg-violet-50"
+                className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-left transition ${selectedStation?.id === station.id ? 'border-[#C9DDED] bg-[#DCEBF8]' : 'border-transparent bg-white hover:border-[#DCE7F0] hover:bg-[#EEF6FC]'}`}
               >
                 <span className="flex min-w-0 items-center gap-2">
                   <span
@@ -461,7 +459,7 @@ const handleStationSelect = (station: Station): void => {
                     }}
                   />
 
-                  <span className="truncate text-[10px] font-semibold text-slate-700">
+                  <span className={`truncate text-[10px] font-semibold ${selectedStation?.id === station.id ? 'text-[#073F78]' : 'text-slate-700'}`}>
                     {station.name}
                   </span>
                 </span>
@@ -487,9 +485,9 @@ const handleStationSelect = (station: Station): void => {
         </div>
 
         {selectedStation && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-100 bg-blue-50/60 p-3">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#C9DDED] bg-[#EAF3FA] p-3">
             <div>
-              <p className="text-xs font-bold text-[#60A5FA]">{selectedStation.name}</p>
+              <p className="text-xs font-bold text-[#0A4B7F]">{selectedStation.name}</p>
               <p className="mt-0.5 text-[10px] text-slate-500">
                 {clusterStyles[selectedStation.cluster].label} · {selectedStation.lat == null ? 'Coordinates pending verification' : `${selectedStation.lat}, ${selectedStation.lng}`}
               </p>
@@ -499,7 +497,7 @@ const handleStationSelect = (station: Station): void => {
                 href={selectedStation.mapsUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 text-[10px] font-bold text-[#60A5FA] hover:text-blue-800"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#C9DDED] bg-white px-3 py-2 text-[10px] font-bold text-[#0A4B7F] transition hover:bg-[#EEF6FC]"
               >
                 Open Google Maps <ExternalLink className="h-3 w-3" />
               </a>
@@ -512,16 +510,16 @@ const handleStationSelect = (station: Station): void => {
       </section>
 
       {fullscreen && (
-        <div className="fixed inset-0 z-[1000] flex flex-col bg-white p-3 sm:p-5">
+        <div className="fixed inset-0 z-[1000] flex flex-col bg-[#F4F8FC] p-3 sm:p-5">
           <div className="mb-3 flex items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-bold text-[#172554]">Velox Stations Map</h2>
+              <h2 className="text-base font-bold text-[#073F78]">Velox Stations Map</h2>
               <p className="text-xs text-slate-500">All station clusters</p>
             </div>
             <button
               type="button"
               onClick={() => setFullscreen(false)}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#172554] px-3 py-2 text-xs font-bold text-white hover:bg-blue-900"
+              className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#073F78] px-3 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#052F60]"
             >
               <Minimize2 className="h-3.5 w-3.5"/>
               Exit Fullscreen
@@ -530,7 +528,7 @@ const handleStationSelect = (station: Station): void => {
           <div className="min-h-0 flex-1">{map}</div>
         </div>
       )}
-    </>
+    </div>
   );
 };
 
