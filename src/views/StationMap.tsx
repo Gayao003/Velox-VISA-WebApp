@@ -1,6 +1,6 @@
 import { useOutletContext } from 'react-router-dom';
 import type { VisaOutletContext } from '../core/layout/AppLayout';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   MapContainer,
   TileLayer,
@@ -13,7 +13,6 @@ import {
   MapPin,
   Maximize2,
   Minimize2,
-  Search,
   ExternalLink,
   X,
 } from 'lucide-react';
@@ -282,8 +281,6 @@ function MapContents({
   const { selectedStation: dashboardStation, setSelectedStation: setDashboardStation } =
   useOutletContext<VisaOutletContext>();
   const [fullscreen, setFullscreen] = useState(false);
-  const [query, setQuery] = useState('');
-  const [selectedCluster, setSelectedCluster] = useState<'all' | ClusterId>('all');
   const [selectedStation, setSelectedStation] = useState<Station | null>(null);
 const dashboardMapStationId = DASHBOARD_TO_MAP_STATION[dashboardStation];
 
@@ -312,21 +309,11 @@ const handleStationSelect = (station: Station): void => {
   }
 };
 
-  const filteredStations = useMemo(
-    () =>
-      STATIONS.filter((station) => {
-        const matchesCluster = selectedCluster === 'all' || station.cluster === selectedCluster;
-        const matchesQuery = station.name.toLowerCase().includes(query.toLowerCase());
-        return matchesCluster && matchesQuery;
-      }),
-    [query, selectedCluster],
-  );
-
   const mappedCount = STATIONS.filter((station) => station.lat != null && station.lng != null).length;
   const map = (
-    <div className="relative h-full min-h-[320px] overflow-hidden rounded-xl bg-[#EAF2F8]">
+    <div className="relative h-full min-h-[200px] overflow-hidden rounded-xl bg-[#EAF2F8]">
       <MapContents
-  stations={filteredStations}
+  stations={STATIONS}
   onSelect={handleStationSelect}
   fullscreen={fullscreen}
   selectedStation={selectedStation}
@@ -348,7 +335,7 @@ const handleStationSelect = (station: Station): void => {
   );
 
   return (
-    <div className="min-h-full w-full bg-[#F4F8FC] px-2 py-3 font-sans text-[#173044] sm:px-3 sm:py-4">
+    <div className="min-h-full w-full bg-[#F4F8FC] py-3 font-sans text-[#173044] sm:py-4">
       <section className="rounded-xl border border-[#DCE7F0] bg-white p-4 shadow-sm shadow-slate-900/[0.025] sm:p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -357,7 +344,7 @@ const handleStationSelect = (station: Station): void => {
             </span>
             <div>
               <h2 className="text-[15px] font-bold text-[#073F78]">Velox Stations Map</h2>
-              <p className="mt-0.5 text-[11px] text-slate-500">Station locations and cluster directory</p>
+              <p className="mt-0.5 text-[11px] text-slate-500">Station locations across all clusters</p>
             </div>
           </div>
           <button
@@ -370,118 +357,8 @@ const handleStationSelect = (station: Station): void => {
           </button>
         </div>
 
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1.8fr)_minmax(260px,0.8fr)]">
-          <div className="h-[420px]">{map}</div>
-
-          <aside className="min-w-0 rounded-xl border border-[#DCE7F0] bg-[#F7FAFD] p-3">
-            <div className="mb-3 flex items-center justify-between gap-1">
-              <h3 className="text-xs font-bold text-[#073F78]">Station Clusters</h3>
-              <span className="text-[10px] font-semibold text-slate-400">{STATIONS.length} stations</span>
-            </div>
-
-            <label className="mb-3 flex h-9 items-center gap-2 rounded-lg border border-[#D5E3EF] bg-white px-3 py-2 focus-within:border-[#0A4B7F] focus-within:ring-2 focus-within:ring-[#17D5D2]/20">
-              <Search className="h-3.5 w-3.5 text-slate-400" />
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search station..."
-                className="w-full bg-transparent text-xs text-slate-700 outline-none placeholder:text-slate-400"
-              />
-            </label>
-
-            <div className="mb-2 grid grid-cols-9 gap-0.5">
-              <button
-                type="button"
-                onClick={() => setSelectedCluster('all')}
-                className={`rounded-md border px-2 py-2 text-[10px] font-bold leading-tight whitespace-nowrap transition ${selectedCluster === 'all' ? 'border-[#073F78] bg-[#073F78] text-white' : 'border-[#DCE7F0] bg-white text-slate-600 hover:bg-[#EEF6FC]'}`}
-              >
-                All
-              </button>
-              {(Object.keys(clusterStyles) as ClusterId[]).map((cluster) => (
-                <button
-                  key={cluster}
-                  type="button"
-                  onClick={() => setSelectedCluster(cluster)}
-                  className="rounded-md px-2 py-2 text-[10px] font-bold leading-tight whitespace-nowrap"
-                  style={{
-                    background: selectedCluster === cluster ? clusterStyles[cluster].color : '#fff',
-                    color: selectedCluster === cluster ? '#fff' : clusterStyles[cluster].color,
-                  }}
-                >
-                  {`C${cluster.replace('cluster-', '')}`}
-                </button>
-              ))}
-            </div>
-
-
-<div className="max-h-[300px] space-y-3 overflow-y-auto pr-2">
-  {(Object.keys(clusterStyles) as ClusterId[])
-    .filter(
-      (cluster) =>
-        selectedCluster === 'all' ||
-        selectedCluster === cluster
-    )
-    .map((cluster) => {
-      const clusterStations = filteredStations.filter(
-        (station) => station.cluster === cluster
-      );
-
-      if (clusterStations.length === 0) return null;
-
-      return (
-        <div key={cluster}>
-          <div className="mb-2 flex items-center justify-between">
-            <span
-              className="text-[10px] font-extrabold uppercase tracking-wide"
-              style={{ color: clusterStyles[cluster].color }}
-            >
-              {clusterStyles[cluster].label}
-            </span>
-
-            <span className="text-[10px] text-slate-400">
-              {clusterStations.length} stations
-            </span>
-          </div>
-
-          <div className="space-y-1">
-            {clusterStations.map((station) => (
-              <button
-                key={station.id}
-                type="button"
-                onClick={() => handleStationSelect(station)}
-                className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-left transition ${selectedStation?.id === station.id ? 'border-[#C9DDED] bg-[#DCEBF8]' : 'border-transparent bg-white hover:border-[#DCE7F0] hover:bg-[#EEF6FC]'}`}
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <span
-                    className="h-2 w-2 shrink-0 rounded-full"
-                    style={{
-                      background: clusterStyles[cluster].color,
-                    }}
-                  />
-
-                  <span className={`truncate text-[10px] font-semibold ${selectedStation?.id === station.id ? 'text-[#073F78]' : 'text-slate-700'}`}>
-                    {station.name}
-                  </span>
-                </span>
-
-                {station.mapsUrl && (
-                  <ExternalLink className="h-3 w-3 shrink-0 text-slate-400" />
-                )}
-              </button>
-            ))}
-          </div>
-        </div>
-      );
-    })}
-
-  {filteredStations.length === 0 && (
-    <p className="py-6 text-center text-xs text-slate-400">
-      No stations match your search.
-    </p>
-  )}
-</div>
-
-          </aside>
+        <div className="w-full">
+          <div className="h-[240px] w-full sm:h-[280px] xl:h-[320px]">{map}</div>
         </div>
 
         {selectedStation && (
