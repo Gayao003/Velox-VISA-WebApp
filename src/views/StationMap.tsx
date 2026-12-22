@@ -1,6 +1,6 @@
 import { useOutletContext } from 'react-router-dom';
 import type { VisaOutletContext } from '../core/layout/AppLayout';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   MapContainer,
   TileLayer,
@@ -13,6 +13,7 @@ import {
   MapPin,
   Maximize2,
   Minimize2,
+  Search,
   ExternalLink,
   X,
 } from 'lucide-react';
@@ -77,58 +78,57 @@ const STATIONS: Station[] = [
   // =========================
   // CLUSTER 4
   // =========================
-  { id: 'baroy', name: 'VELOX ENERGY BAROY', cluster: 'cluster-4', mapsUrl: '', lat: null, lng: null },
-  { id: 'tangub', name: 'VELOX ENERGY TANGUB', cluster: 'cluster-4', mapsUrl: '', lat: null, lng: null },
-  { id: 'maigo-dealer', name: 'MAIGO- DEALER', cluster: 'cluster-4', mapsUrl: '', lat: null, lng: null },
-  { id: 'tubod-bulod', name: 'TUBOD BULOD- DEALER', cluster: 'cluster-4', mapsUrl: '', lat: null, lng: null },
-  { id: 'abaga-dealer', name: 'ABAGA- DEALER', cluster: 'cluster-4', mapsUrl: '', lat: null, lng: null },
-  { id: 'mahayahay', name: 'VELOX ENERGY MAHAYAHAY', cluster: 'cluster-4', mapsUrl: '', lat: null, lng: null },
-  { id: 'dalipuga', name: 'VELOX ENERGY DALIPUGA', cluster: 'cluster-4', mapsUrl: '', lat: null, lng: null },
-  { id: 'dapaon', name: 'VELOX ENERGY DAPAON', cluster: 'cluster-4', mapsUrl: '', lat: null, lng: null },
+  { id: 'baroy', name: 'VELOX ENERGY BAROY', cluster: 'cluster-4', mapsUrl: 'https://maps.app.goo.gl/t9sKa8rR93Wc5HRk7', lat: 8.009315901288778, lng: 123.78233028678035 },
+  { id: 'tangub', name: 'VELOX ENERGY TANGUB', cluster: 'cluster-4', mapsUrl: 'https://maps.app.goo.gl/TJxjMbWhR1MRb98d9', lat: 8.065174047323811, lng: 123.74663276115196 },
+  { id: 'maigo-dealer', name: 'MAIGO- DEALER', cluster: 'cluster-4', mapsUrl: 'https://maps.app.goo.gl/qdhURU1o5P4PRF5A8', lat: 8.150927602563158, lng: 123.94594760016993 },
+  { id: 'tubod-bulod', name: 'TUBOD BULOD- DEALER', cluster: 'cluster-4', mapsUrl: 'https://maps.app.goo.gl/Gbm78JoCRRmDhgsz8', lat: 8.050265581810933, lng: 123.80443019508547 },
+  { id: 'abaga-dealer', name: 'ABAGA- DEALER', cluster: 'cluster-4', mapsUrl: 'https://maps.app.goo.gl/uUXSKnsffx9ugUug6', lat: 7.94009024795368, lng: 123.77500513515419 },
+  { id: 'mahayahay', name: 'VELOX ENERGY MAHAYAHAY', cluster: 'cluster-4', mapsUrl: 'https://maps.app.goo.gl/jKjbnQZvbXNpLu9X9', lat: 8.22304061871477, lng: 124.24358346471779 },
+  { id: 'dalipuga', name: 'VELOX ENERGY DALIPUGA', cluster: 'cluster-4', mapsUrl: 'https://maps.app.goo.gl/eoqiP8vXwPgFC2hQ6', lat: 8.239048619419872, lng: 124.2444193189691 },
+  { id: 'dapaon', name: 'VELOX ENERGY DAPAON', cluster: 'cluster-4', mapsUrl: 'https://maps.app.goo.gl/mCJ4twEc1n5GJvyq6', lat: 8.241767923649185, lng: 123.00001636559331 },
 
   // =========================
   // CLUSTER 5
   // =========================
-  { id: 'katipunan', name: 'VELOX ENERGY KATIPUNAN', cluster: 'cluster-5', mapsUrl: '', lat: null, lng: null },
-  { id: 'kapatagan', name: 'VELOX ENERGY KAPATAGAN', cluster: 'cluster-5', mapsUrl: '', lat: null, lng: null },
-  { id: 'disud', name: 'VELOX ENERGY DISUD', cluster: 'cluster-5', mapsUrl: '', lat: null, lng: null },
-  { id: 'sicayab', name: 'VELOX ENERGY SICAYAB', cluster: 'cluster-5', mapsUrl: '', lat: null, lng: null },
-  { id: 'olingan', name: 'VELOX ENERGY OLINGAN', cluster: 'cluster-5', mapsUrl: '', lat: null, lng: null },
-  { id: 'aurora', name: 'VELOX ENERGY AURORA', cluster: 'cluster-5', mapsUrl: '', lat: null, lng: null },
+  { id: 'katipunan', name: 'VELOX ENERGY KATIPUNAN', cluster: 'cluster-5', mapsUrl: 'https://maps.app.goo.gl/aDUMq4pae1LmKkGq8', lat: 8.51101892391601, lng: 123.28989733869918 },
+  { id: 'kapatagan', name: 'VELOX ENERGY KAPATAGAN', cluster: 'cluster-5', mapsUrl: 'https://maps.app.goo.gl/upvC7AjskNoRvJm1A', lat: 7.894024501202654, lng: 123.76713491861994 },
+  { id: 'disud', name: 'VELOX ENERGY DISUD', cluster: 'cluster-5', mapsUrl: 'https://maps.app.goo.gl/1rs2CfxmzzdLuXEB8', lat: 8.250494591782445, lng: 123.00269332355116 },
+  { id: 'sicayab', name: 'VELOX ENERGY SICAYAB', cluster: 'cluster-5', mapsUrl: 'https://maps.app.goo.gl/ExTA18KLkHGNHU5U9', lat: 8.607712916134794, lng: 123.34743475393856 },
+  { id: 'olingan', name: 'VELOX ENERGY OLINGAN', cluster: 'cluster-5', mapsUrl: 'https://maps.app.goo.gl/Drszwz5Zj93EcJdJA', lat: 8.531081459122682, lng: 123.3178039380674 },
+  { id: 'aurora', name: 'VELOX ENERGY AURORA', cluster: 'cluster-5', mapsUrl: 'https://maps.app.goo.gl/unUoi8vgPQByWXkt9', lat: 7.95849619938560, lng:  123.5780305068037 },
 
   // =========================
   // CLUSTER 6
   // =========================
-  { id: 'hagkol', name: 'VELOX ENERGY HAGKOL', cluster: 'cluster-6', mapsUrl: '', lat: null, lng: null },
-  { id: 'batangan', name: 'VELOX ENERGY BATANGAN', cluster: 'cluster-6', mapsUrl: '', lat: null, lng: null },
-  { id: 'anahawon', name: 'VELOX ENERGY ANAHAWON', cluster: 'cluster-6', mapsUrl: '', lat: null, lng: null },
-  { id: 'north-pob', name: 'VELOX ENERGY NORTH POB', cluster: 'cluster-6', mapsUrl: '', lat: null, lng: null },
-  { id: 'south-pob-2', name: 'VELOX ENERGY SOUTH POB 2', cluster: 'cluster-6', mapsUrl: '', lat: null, lng: null },
-  { id: 'south-pob-1', name: 'VELOX ENERGY SOUTH POB 1', cluster: 'cluster-6', mapsUrl: '', lat: null, lng: null },
-  { id: 'casisang', name: 'VELOX ENERGY CASISANG', cluster: 'cluster-6', mapsUrl: '', lat: null, lng: null },
+  { id: 'hagkol', name: 'VELOX ENERGY HAGKOL', cluster: 'cluster-6', mapsUrl: 'https://maps.app.goo.gl/EPFViE7kdqUH4BzCA', lat: 7.918685076687105, lng: 125.09176687586223 },
+  { id: 'batangan', name: 'VELOX ENERGY BATANGAN', cluster: 'cluster-6', mapsUrl: 'https://maps.app.goo.gl/Kr51XiPWP9yMe65K7', lat: 7.903652041714497, lng: 125.11428054883001 },
+  { id: 'anahawon', name: 'VELOX ENERGY ANAHAWON', cluster: 'cluster-6', mapsUrl: 'https://maps.app.goo.gl/A322sbLHbAjjGvN48', lat: 7.778570032147268, lng: 125.00950893261017 },
+  { id: 'north-pob', name: 'VELOX ENERGY NORTH POB', cluster: 'cluster-6', mapsUrl: 'https://maps.app.goo.gl/wqBDqBipvjTQ5p1Z6', lat: 7.769716353619045, lng: 124.99337802766892 },
+  { id: 'south-pob-2', name: 'VELOX ENERGY SOUTH POB 2', cluster: 'cluster-6', mapsUrl: 'https://maps.app.goo.gl/ui8zKmQVRvix2BBo7', lat: 7.758373755654983, lng: 125.0049268352425 },
+  { id: 'south-pob-1', name: 'VELOX ENERGY SOUTH POB 1', cluster: 'cluster-6', mapsUrl: 'https://maps.app.goo.gl/HzJQQvxyHoMcbRHg8', lat: 7.751704371683283, lng: 125.00765840310896 },
+  { id: 'casisang', name: 'VELOX ENERGY CASISANG', cluster: 'cluster-6', mapsUrl: 'https://maps.app.goo.gl/2kSip4brzUgwzvEx8', lat: 8.133623257410937, lng: 125.12709812598307 },
 
   // =========================
   // CLUSTER 7
   // =========================
-  { id: 'pob-quezon', name: 'VELOX ENERGY POB QUEZON', cluster: 'cluster-7', mapsUrl: '', lat: null, lng: null },
-  { id: 'pangantucan', name: 'VELOX ENERGY PANGANTUCAN', cluster: 'cluster-7', mapsUrl: '', lat: null, lng: null },
-  { id: 'kalilangan', name: 'VELOX ENERGY KALILANGAN', cluster: 'cluster-7', mapsUrl: '', lat: null, lng: null },
-  { id: 'quezon-1-libertad', name: 'VELOX ENERGY QUEZON 1 (LIBERTAD)', cluster: 'cluster-7', mapsUrl: '', lat: null, lng: null },
-  { id: 'damulog-dealer', name: 'DAMULOG- DEALER', cluster: 'cluster-7', mapsUrl: '', lat: null, lng: null },
-  { id: 'kibawe-dealer', name: 'KIBAWE-DEALER', cluster: 'cluster-7', mapsUrl: '', lat: null, lng: null },
+  { id: 'pob-quezon', name: 'VELOX ENERGY POB QUEZON', cluster: 'cluster-7', mapsUrl: 'https://maps.app.goo.gl/2YLW1SmqZ4EixzpQA', lat: 7.725820342584735, lng: 125.10457926356926 },
+  { id: 'pangantucan', name: 'VELOX ENERGY PANGANTUCAN', cluster: 'cluster-7', mapsUrl: 'https://maps.app.goo.gl/WzNHLxt3CJrb35bc8', lat: 7.831309668767789, lng: 124.8283486811497 },
+  { id: 'kalilangan', name: 'VELOX ENERGY KALILANGAN', cluster: 'cluster-7', mapsUrl: 'https://maps.app.goo.gl/mYPd35iq6YXagQNJ7', lat: 7.748419198250632, lng: 124.75023824716997 },
+  { id: 'quezon-1-libertad', name: 'VELOX ENERGY QUEZON 1 (LIBERTAD)', cluster: 'cluster-7', mapsUrl: 'https://maps.app.goo.gl/4wLrdRnR4TNqt8HQA', lat: 7.7177729165398885, lng: 125.11130911391045 },
+  { id: 'damulog-dealer', name: 'DAMULOG- DEALER', cluster: 'cluster-7', mapsUrl: 'https://maps.app.goo.gl/eGBV9RX2bQehCV7W7', lat: 7.482483427695034, lng: 124.94322558706352 },
+  { id: 'kibawe-dealer', name: 'KIBAWE-DEALER', cluster: 'cluster-7', mapsUrl: 'https://maps.app.goo.gl/NeN4UjvbnLvLXbkn8', lat: 7.577305773154336, lng: 124.99414841564369 },
 
   // =========================
   // CLUSTER 8
   // =========================
-  { id: 'new-carmen', name: 'VELOX ENERGY NEW CARMEN', cluster: 'cluster-8', mapsUrl: '', lat: null, lng: null },
-  { id: 'san-pablo-tacurong-1', name: 'VELOX ENERGY SAN PABLO (TACURONG 1)', cluster: 'cluster-8', mapsUrl: '', lat: null, lng: null },
-  { id: 'apopong', name: 'VELOX ENERGY APOPONG', cluster: 'cluster-8', mapsUrl: '', lat: null, lng: null },
-  { id: 'maitum', name: 'VELOX ENERGY MAITUM', cluster: 'cluster-8', mapsUrl: '', lat: null, lng: null },
-  { id: 'san-roque', name: 'VELOX ENERGY SAN ROQUE', cluster: 'cluster-8', mapsUrl: '', lat: null, lng: null },
-  { id: 'mlang', name: 'VELOX ENERGY MLANG', cluster: 'cluster-8', mapsUrl: '', lat: null, lng: null },
-  { id: 'sto-nino', name: 'VELOX ENERGY STO NINO', cluster: 'cluster-8', mapsUrl: '', lat: null, lng: null },
+  { id: 'new-carmen', name: 'VELOX ENERGY NEW CARMEN', cluster: 'cluster-8', mapsUrl: 'https://maps.app.goo.gl/gdJqPj5AZN5CVNZy6', lat: 6.6736471930341414, lng: 124.68468245397347 },
+  { id: 'san-pablo-tacurong-1', name: 'VELOX ENERGY SAN PABLO (TACURONG 1)', cluster: 'cluster-8', mapsUrl: 'https://maps.app.goo.gl/he5PSGSmggdmkuB78', lat: 6.689927665516794, lng: 124.6826393656857 },
+  { id: 'apopong', name: 'VELOX ENERGY APOPONG', cluster: 'cluster-8', mapsUrl: 'https://maps.app.goo.gl/RUBdbC2xAjWvqsyJ7', lat: 6.123729508782698, lng: 125.14463777766613 },
+  { id: 'maitum', name: 'VELOX ENERGY MAITUM', cluster: 'cluster-8', mapsUrl: 'https://maps.app.goo.gl/agiMqjCt1Q3u7RzDA', lat: 6.0610679082750485, lng: 124.49567379929584 },
+  { id: 'san-roque', name: 'VELOX ENERGY SAN ROQUE', cluster: 'cluster-8', mapsUrl: 'https://maps.app.goo.gl/8BTGJ752MnVF2usS6', lat: 6.629389191057144, lng: 124.59376802760076 },
+  { id: 'mlang', name: 'VELOX ENERGY MLANG', cluster: 'cluster-8', mapsUrl: 'https://maps.app.goo.gl/7vDM2S2T1RpxPRbz7', lat: 6.957637529866891, lng: 124.8888532674922 },
+  { id: 'sto-nino', name: 'VELOX ENERGY STO NINO', cluster: 'cluster-8', mapsUrl: 'https://maps.app.goo.gl/aJD4K5BmokR7Xtjf7', lat: 6.435690786942978, lng: 124.67564131140043 },
 ];
-
 
 
 
@@ -281,6 +281,8 @@ function MapContents({
   const { selectedStation: dashboardStation, setSelectedStation: setDashboardStation } =
   useOutletContext<VisaOutletContext>();
   const [fullscreen, setFullscreen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [selectedCluster, setSelectedCluster] = useState<'all' | ClusterId>('all');
   const [selectedStation, setSelectedStation] = useState<Station | null>(null);
 const dashboardMapStationId = DASHBOARD_TO_MAP_STATION[dashboardStation];
 
@@ -309,11 +311,21 @@ const handleStationSelect = (station: Station): void => {
   }
 };
 
+  const filteredStations = useMemo(
+    () =>
+      STATIONS.filter((station) => {
+        const matchesCluster = selectedCluster === 'all' || station.cluster === selectedCluster;
+        const matchesQuery = station.name.toLowerCase().includes(query.toLowerCase());
+        return matchesCluster && matchesQuery;
+      }),
+    [query, selectedCluster],
+  );
+
   const mappedCount = STATIONS.filter((station) => station.lat != null && station.lng != null).length;
   const map = (
-    <div className="relative h-full min-h-[200px] overflow-hidden rounded-xl bg-[#EAF2F8]">
+    <div className="relative h-full min-h-[320px] overflow-hidden rounded-xl bg-[#EAF2F8]">
       <MapContents
-  stations={STATIONS}
+  stations={filteredStations}
   onSelect={handleStationSelect}
   fullscreen={fullscreen}
   selectedStation={selectedStation}
@@ -335,7 +347,7 @@ const handleStationSelect = (station: Station): void => {
   );
 
   return (
-    <div className="min-h-full w-full bg-[#F4F8FC] py-3 font-sans text-[#173044] sm:py-4">
+    <div className="min-h-full w-full bg-[#F4F8FC] px-2 py-3 font-sans text-[#173044] sm:px-3 sm:py-4">
       <section className="rounded-xl border border-[#DCE7F0] bg-white p-4 shadow-sm shadow-slate-900/[0.025] sm:p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -344,7 +356,7 @@ const handleStationSelect = (station: Station): void => {
             </span>
             <div>
               <h2 className="text-[15px] font-bold text-[#073F78]">Velox Stations Map</h2>
-              <p className="mt-0.5 text-[11px] text-slate-500">Station locations across all clusters</p>
+              <p className="mt-0.5 text-[11px] text-slate-500">Station locations and cluster directory</p>
             </div>
           </div>
           <button
@@ -357,8 +369,118 @@ const handleStationSelect = (station: Station): void => {
           </button>
         </div>
 
-        <div className="w-full">
-          <div className="h-[240px] w-full sm:h-[280px] xl:h-[320px]">{map}</div>
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1.8fr)_minmax(260px,0.8fr)]">
+          <div className="h-[420px]">{map}</div>
+
+          <aside className="min-w-0 rounded-xl border border-[#DCE7F0] bg-[#F7FAFD] p-3">
+            <div className="mb-3 flex items-center justify-between gap-1">
+              <h3 className="text-xs font-bold text-[#073F78]">Station Clusters</h3>
+              <span className="text-[10px] font-semibold text-slate-400">{STATIONS.length} stations</span>
+            </div>
+
+            <label className="mb-3 flex h-9 items-center gap-2 rounded-lg border border-[#D5E3EF] bg-white px-3 py-2 focus-within:border-[#0A4B7F] focus-within:ring-2 focus-within:ring-[#17D5D2]/20">
+              <Search className="h-3.5 w-3.5 text-slate-400" />
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search station..."
+                className="w-full bg-transparent text-xs text-slate-700 outline-none placeholder:text-slate-400"
+              />
+            </label>
+
+            <div className="mb-2 grid grid-cols-9 gap-0.5">
+              <button
+                type="button"
+                onClick={() => setSelectedCluster('all')}
+                className={`rounded-md border px-2 py-2 text-[10px] font-bold leading-tight whitespace-nowrap transition ${selectedCluster === 'all' ? 'border-[#073F78] bg-[#073F78] text-white' : 'border-[#DCE7F0] bg-white text-slate-600 hover:bg-[#EEF6FC]'}`}
+              >
+                All
+              </button>
+              {(Object.keys(clusterStyles) as ClusterId[]).map((cluster) => (
+                <button
+                  key={cluster}
+                  type="button"
+                  onClick={() => setSelectedCluster(cluster)}
+                  className="rounded-md px-2 py-2 text-[10px] font-bold leading-tight whitespace-nowrap"
+                  style={{
+                    background: selectedCluster === cluster ? clusterStyles[cluster].color : '#fff',
+                    color: selectedCluster === cluster ? '#fff' : clusterStyles[cluster].color,
+                  }}
+                >
+                  {`C${cluster.replace('cluster-', '')}`}
+                </button>
+              ))}
+            </div>
+
+
+<div className="max-h-[300px] space-y-3 overflow-y-auto pr-2">
+  {(Object.keys(clusterStyles) as ClusterId[])
+    .filter(
+      (cluster) =>
+        selectedCluster === 'all' ||
+        selectedCluster === cluster
+    )
+    .map((cluster) => {
+      const clusterStations = filteredStations.filter(
+        (station) => station.cluster === cluster
+      );
+
+      if (clusterStations.length === 0) return null;
+
+      return (
+        <div key={cluster}>
+          <div className="mb-2 flex items-center justify-between">
+            <span
+              className="text-[10px] font-extrabold uppercase tracking-wide"
+              style={{ color: clusterStyles[cluster].color }}
+            >
+              {clusterStyles[cluster].label}
+            </span>
+
+            <span className="text-[10px] text-slate-400">
+              {clusterStations.length} stations
+            </span>
+          </div>
+
+          <div className="space-y-1">
+            {clusterStations.map((station) => (
+              <button
+                key={station.id}
+                type="button"
+                onClick={() => handleStationSelect(station)}
+                className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-left transition ${selectedStation?.id === station.id ? 'border-[#C9DDED] bg-[#DCEBF8]' : 'border-transparent bg-white hover:border-[#DCE7F0] hover:bg-[#EEF6FC]'}`}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full"
+                    style={{
+                      background: clusterStyles[cluster].color,
+                    }}
+                  />
+
+                  <span className={`truncate text-[10px] font-semibold ${selectedStation?.id === station.id ? 'text-[#073F78]' : 'text-slate-700'}`}>
+                    {station.name}
+                  </span>
+                </span>
+
+                {station.mapsUrl && (
+                  <ExternalLink className="h-3 w-3 shrink-0 text-slate-400" />
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+      );
+    })}
+
+  {filteredStations.length === 0 && (
+    <p className="py-6 text-center text-xs text-slate-400">
+      No stations match your search.
+    </p>
+  )}
+</div>
+
+          </aside>
         </div>
 
         {selectedStation && (
